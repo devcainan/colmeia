@@ -134,6 +134,8 @@ function abrirProcesso(t, { prompt, retomar } = {}) {
   // No Windows 10 o console embutido corta o meio de colagens longas e quebra a colagem entre colchetes
   // (o Claude enviava pedaços como mensagens). O conpty.dll que vem com o node-pty entrega o texto inteiro.
   const p = pty.spawn(arquivo, args, { name: 'xterm-256color', cols: t.cols, rows: t.rows, cwd: t.cwd, env, useConptyDll: process.platform === 'win32' })
+  // O node-pty no Windows não ouve erro na entrada do terminal: um "write EAGAIN" (24/11/2026) derrubou o painel inteiro.
+  p._agent?.inSocket?.on('error', (e) => console.error(`[terminal ${t.id}] erro ao escrever no terminal:`, e.code || e.message))
   Object.assign(t, { proc: p, pid: p.pid, vivo: true, codigo: null, status: 'trabalhando', ultimaSaida: Date.now(), abertoEm: Date.now() })
   p.onData((d) => {
     if (t.proc !== p) return
