@@ -85,7 +85,9 @@ async function rotasFormas(req, res, u) {
   }
   if (u.pathname === '/api/formas/imagem' && req.method === 'POST') {
     const tipo = String(req.headers['content-type'] || '').split(';')[0]
-    return json(res, { url: T.guardarImagem(await lerBytes(req, tipo.startsWith('video/') ? 400e6 : 25e6), tipo) })
+    const url = T.guardarImagem(await lerBytes(req, tipo.startsWith('video/') ? 400e6 : 25e6), tipo)
+    // arquivo: caminho no disco, colado no terminal quando a imagem é solta em cima dele
+    return json(res, { url, arquivo: path.join(T.DIR_IMAGENS, path.basename(url)) })
   }
   if (u.pathname === '/api/formas' && req.method === 'POST') return json(res, T.criarForma(await lerCorpo(req)))
   if (f && req.method === 'PATCH') return ou404(T.editarForma(f[1], await lerCorpo(req)))

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
-import { urlWs } from '@/lib/dados'
+import { api, urlWs } from '@/lib/dados'
 
 const TEMA = {
   background: '#0c0c10', foreground: '#e6e6ea', cursor: '#e6e6ea', selectionBackground: '#3a3a4a',
@@ -97,6 +97,24 @@ export function TerminalXterm({ id, className }: { id: string; className?: strin
       if (!dona) assumir()
       if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: 'i', d }))
     })
+    // Imagem solta do Explorer: o navegador não revela o caminho do arquivo, então ela sobe para o servidor
+    // (.canvas-imagens) e o caminho de lá é colado aqui, como no Claude Code. Para no terminal: o canvas não cria a forma.
+    const sobre = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }
+    const soltar = (e: DragEvent) => {
+      const imgs = [...(e.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith('image/'))
+      if (!imgs.length) return // vídeo e outros seguem para o canvas
+      e.preventDefault()
+      e.stopPropagation()
+      void Promise.all(imgs.map(async (arq) => {
+        const r = await fetch(api('/api/formas/imagem'), { method: 'POST', headers: { 'Content-Type': arq.type }, body: arq })
+        const j = await r.json().catch(() => ({}))
+        if (!r.ok || !j.arquivo) throw new Error(j.erro || `HTTP ${r.status}`)
+        return /\s/.test(j.arquivo) ? `"${j.arquivo}"` : (j.arquivo as string)
+      })).then((caminhos) => { term.focus(); term.paste(caminhos.join(' ')) })
+        .catch((err) => console.error('[terminal] imagem solta não subiu:', err))
+    }
+    el.addEventListener('dragover', sobre)
+    el.addEventListener('drop', soltar)
     const ro = new ResizeObserver(() => { if (dona || document.activeElement === term.textarea) pedirTamanho() })
     ro.observe(el)
     const aoFocar = () => assumir()
@@ -105,6 +123,8 @@ export function TerminalXterm({ id, className }: { id: string; className?: strin
     term.textarea?.addEventListener('blur', aoSair)
     return () => {
       for (const ev of eventos) window.removeEventListener(ev, marcar, true)
+      el.removeEventListener('dragover', sobre)
+      el.removeEventListener('drop', soltar)
       term.textarea?.removeEventListener('focus', aoFocar)
       term.textarea?.removeEventListener('blur', aoSair)
       vivo = false
