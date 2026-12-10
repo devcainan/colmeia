@@ -9,6 +9,7 @@ import * as W from './widgets.mjs'
 import { gerarHandoff } from './handoff.mjs'
 import { iniciarUsoDoPlano, usoDoPlano } from './uso-plano.mjs'
 import { iniciarAtualizacao, atualizacao, atualizar } from './atualizar.mjs'
+import { transcrever } from './transcrever.mjs'
 
 const ARQ_CHAVE = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..', '.chave')
 
@@ -150,6 +151,8 @@ async function rotasTerminais(req, res, u) {
       return json(res, { texto: await gerarHandoff({ sessao: d.id, agente: d.agente, pasta: d.pasta, modelo: d.modelo }) })
     }
     // Configurações: rota própria para as regras não viajarem em toda atualização do canvas
+    // WAV 16 kHz mono (o navegador converte): 120 MB dá uma hora de áudio
+    if (u.pathname === '/api/transcrever' && req.method === 'POST') return json(res, { texto: await transcrever(await lerBytes(req, 120e6)) })
     if (u.pathname === '/api/putty' && req.method === 'GET') return json(res, { sessoes: T.sessoesPutty() })
     if (u.pathname === '/api/config' && req.method === 'GET') return json(res, { regras: T.regrasAtuais(), padrao: T.REGRAS_PADRAO, personalizadas: T.regrasAtuais() !== T.REGRAS_PADRAO })
     if (u.pathname === '/api/config' && req.method === 'PUT') { T.salvarRegras((await lerCorpo(req)).regras ?? null); return json(res, { ok: true }) }
@@ -164,8 +167,8 @@ async function rotasTerminais(req, res, u) {
       const b = await lerCorpo(req)
       return json(res, T.mandar(m[1], b.texto, !!b.quandoParar, !!b.cru))
     }
-    if (m && m[2] === 'reabrir' && req.method === 'POST') {
-      const t = T.reabrir(m[1])
+    if (m && (m[2] === 'reabrir' || m[2] === 'reiniciar') && req.method === 'POST') {
+      const t = T.reabrir(m[1], m[2] === 'reiniciar')
       return t ? json(res, t) : json(res, { erro: 'terminal não encontrado' }, 404)
     }
     if (m && m[2] === 'tela') {
@@ -187,7 +190,7 @@ function rotas(chave) {
     if (!req.url?.startsWith('/api/')) return next()
     const u = new URL(req.url, 'http://painel')
     const comChave = u.searchParams.get('chave') === chave
-    if (/^\/api\/(terminais|lider|canvas|blocos|ligacoes|formas|migrar|widgets|donos|atualizar|config|handoff|putty)/.test(u.pathname)) {
+    if (/^\/api\/(terminais|lider|canvas|blocos|ligacoes|formas|migrar|widgets|donos|atualizar|config|handoff|putty|transcrever)/.test(u.pathname)) {
       if (!comChave) return json(res, { erro: 'chave inválida' }, 401)
       // criar, apagar, ligar e desfazer aparecem na hora nos navegadores (antes esperavam o lote de 0,7 s)
       return rotasTerminais(req, res, u).finally(() => { if (req.method !== 'GET') T.avisarJa() })

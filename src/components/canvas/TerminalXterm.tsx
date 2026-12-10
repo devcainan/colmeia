@@ -1,8 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { api, urlWs } from '@/lib/dados'
+import { duracao, ehAudio, paraWav16k } from '@/lib/audio'
+import { cn } from '@/lib/utils'
 
 const TEMA = {
   background: '#0c0c10', foreground: '#e6e6ea', cursor: '#e6e6ea', selectionBackground: '#3a3a4a',
@@ -17,6 +19,7 @@ const TEMA = {
 /** Terminal de verdade: o que se digita vai para o processo no servidor; a tela chega pelo WebSocket. */
 export function TerminalXterm({ id, className }: { id: string; className?: string }) {
   const ref = useRef<HTMLDivElement>(null)
+  const [aviso, setAviso] = useState<string | null>(null)
 
   useEffect(() => {
     const el = ref.current
@@ -100,12 +103,36 @@ export function TerminalXterm({ id, className }: { id: string; className?: strin
     // Imagem solta do Explorer: o navegador não revela o caminho do arquivo, então ela sobe para o servidor
     // (.canvas-imagens) e o caminho de lá é colado aqui, como no Claude Code. Para no terminal: o canvas não cria a forma.
     const sobre = (e: DragEvent) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault() }
+    // Áudio solto (ogg do WhatsApp, mp3, m4a...): o servidor transcreve e o texto entra no campo, sem Enter
+    const ouvir = async (audios: File[]) => {
+      for (const [n, arq] of audios.entries()) {
+        try {
+          setAviso(`Transcrevendo ${arq.name}…`)
+          const { wav, segundos } = await paraWav16k(arq)
+          const r = await fetch(api('/api/transcrever'), { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav })
+          const j = await r.json().catch(() => ({}))
+          if (!r.ok) throw new Error(j.erro || `HTTP ${r.status}`)
+          if (!vivo) return
+          term.focus()
+          term.paste(`${n ? ' ' : ''}[Áudio: ${arq.name} · ${duracao(segundos)}] ${j.texto || '(sem fala)'}`)
+          setAviso(null)
+        } catch (err) {
+          if (!vivo) return
+          setAviso(`Não deu para transcrever ${arq.name}: ${err instanceof Error ? err.message : String(err)}`)
+          await new Promise((ok) => setTimeout(ok, 6000))
+          if (vivo) setAviso(null)
+        }
+      }
+    }
     const soltar = (e: DragEvent) => {
-      const imgs = [...(e.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith('image/'))
-      if (!imgs.length) return // vídeo e outros seguem para o canvas
+      const arqs = [...(e.dataTransfer?.files ?? [])]
+      const imgs = arqs.filter((f) => f.type.startsWith('image/'))
+      const audios = arqs.filter(ehAudio)
+      if (!imgs.length && !audios.length) return // vídeo e outros seguem para o canvas
       e.preventDefault()
       e.stopPropagation()
-      void Promise.all(imgs.map(async (arq) => {
+      if (audios.length) void ouvir(audios)
+      if (imgs.length) void Promise.all(imgs.map(async (arq) => {
         const r = await fetch(api('/api/formas/imagem'), { method: 'POST', headers: { 'Content-Type': arq.type }, body: arq })
         const j = await r.json().catch(() => ({}))
         if (!r.ok || !j.arquivo) throw new Error(j.erro || `HTTP ${r.status}`)
@@ -138,5 +165,10 @@ export function TerminalXterm({ id, className }: { id: string; className?: strin
 
   // a roda fica com o terminal (rolar o histórico): o canvas não anda porque o nó tem a classe nowheel.
   // Nada de stopPropagation aqui: no React ele roda na raiz, antes do xterm, e o terminal parava de rolar.
-  return <div ref={ref} className={className} />
+  return (
+    <div className={cn('relative flex flex-col', className)}>
+      <div ref={ref} className="min-h-0 flex-1" />
+      {aviso && <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 rounded-md border border-border bg-popover/95 px-2 py-1 text-xs text-popover-foreground shadow">{aviso}</div>}
+    </div>
+  )
 }

@@ -6,7 +6,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import {
   AlignCenter, AlignLeft, AlignRight, Bold, ClipboardCopy, Italic, Minus, CircleStop, Crown, Eye, EyeOff, Frame as IconeFrame, GitBranch, ImagePlus, Info, LayoutDashboard, LayoutGrid, ListChecks, Maximize, Maximize2, MousePointer2, Pencil,
-  Link2, LocateFixed, Play, Plus, RotateCcw, Send, Server, Square, StickyNote, Terminal as IconeTerminal, Trash2, Type, Unlink, type LucideIcon,
+  Link2, LocateFixed, Play, Plus, RefreshCw, RotateCcw, Send, Server, Square, StickyNote, Terminal as IconeTerminal, Trash2, Type, Unlink, type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -422,6 +422,15 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
   const [menu, setMenu] = useState<Menu | null>(null)
   // "tem certeza?" do Delete: o onBeforeDelete espera a resposta por esta promessa
   const [pergunta, setPergunta] = useState<Pergunta | null>(null)
+  const reiniciar = async (t: Terminal) => {
+    const linhas = [
+      t.tipo === 'claude' ? (t.sessao ? 'O Claude volta na mesma conversa, já com as regras atuais das Configurações.' : 'O Claude abre de novo (ainda não tinha conversa).')
+        : t.tipo === 'codex' ? 'O Codex começa uma conversa nova: o canvas não guarda a conversa do Codex.'
+          : t.tipo === 'putty' ? 'O PuTTY conecta de novo e pede a senha.' : 'O terminal abre limpo.',
+      ...((t.tipo === 'claude' || t.tipo === 'codex') && t.status === 'trabalhando' ? ['Ele está trabalhando agora: o que estiver em andamento para.'] : []),
+    ]
+    if (await perguntar({ titulo: 'Reiniciar a sessão?', linhas, botao: 'Reiniciar', perigo: false })) void enviar('POST', `/api/terminais/${t.id}/reiniciar`).catch(() => {})
+  }
   const perguntar = (p: Omit<Pergunta, 'responder'>) =>
     new Promise<boolean>((ok) => setPergunta({ ...p, responder: (sim) => { setPergunta(null); ok(sim) } }))
   const [liderAberto, setLiderAberto] = useState(false)
@@ -941,7 +950,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
     if (!itens.length) { if (fora) avisar('O vídeo passa de 20 MB e ficou fora da cópia.', 3000); return }
     const ligacoes = canvasRef.current.ligacoes.flatMap((l) => (indice.has(l.de) && indice.has(l.para) ? [[indice.get(l.de)!, indice.get(l.para)!] as [number, number]] : []))
     e.preventDefault()
-    e.clipboardData.setData('text/plain', JSON.stringify(montarArea(itens, ligacoes)))
+    e.clipboardData.setData('text/plain', JSON.stringify(montarArea(itens, ligacoes), null, 2))
     avisar(`${itens.length === 1 ? '1 item copiado' : `${itens.length} itens copiados`}${fora ? ` · ${fora === 1 ? '1 vídeo grande ficou' : `${fora} vídeos grandes ficaram`} fora da cópia` : ''}`, fora ? 3000 : 1800)
   }
 
@@ -1118,7 +1127,8 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
         { rotulo: 'Centralizar aqui', Icone: Maximize, acao: ir },
         { rotulo: 'Renomear', Icone: Pencil, acao: () => setEditando(n.id) },
         ...(t.vivo
-          ? [{ rotulo: agente ? 'Interromper (Esc)' : 'Interromper (Ctrl+C)', Icone: CircleStop, acao: () => tecla(t.id, agente ? '\x1b' : '\x03') } as ItemMenu]
+          ? [{ rotulo: agente ? 'Interromper (Esc)' : 'Interromper (Ctrl+C)', Icone: CircleStop, acao: () => tecla(t.id, agente ? '\x1b' : '\x03') } as ItemMenu,
+            { rotulo: 'Reiniciar sessão', Icone: RefreshCw, acao: () => void reiniciar(t) } as ItemMenu]
           : [{ rotulo: t.tipo === 'claude' && t.sessao ? 'Retomar a conversa' : 'Abrir de novo', Icone: RotateCcw, acao: () => void enviar('POST', `/api/terminais/${t.id}/reabrir`).catch(() => {}) } as ItemMenu]),
         // sem conversa ainda não há o que passar adiante
         ...(agente && t.sessao ? [{ rotulo: 'Gerar handoff', Icone: ClipboardCopy, acao: () => setHandoff(alvoDe(n, t.sessao!, t.tipo as 'claude' | 'codex', titulo, t.cwd)) } as ItemMenu] : []),

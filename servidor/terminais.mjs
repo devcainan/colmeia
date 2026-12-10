@@ -335,9 +335,16 @@ function temConversa(id) {
   try { return fs.readdirSync(dir).some((d) => fs.existsSync(path.join(dir, d, `${id}.jsonl`))) } catch { return false }
 }
 
-export function reabrir(id) {
+/** Abre de novo o terminal encerrado; com reiniciar, fecha antes o processo vivo (o Claude volta na mesma conversa). */
+export function reabrir(id, reiniciar = false) {
   const t = terminais.get(id)
   if (!t) return null
+  if (reiniciar && t.vivo) {
+    const velho = t.proc
+    t.proc = null // o onExit do velho vê o troca e não marca o terminal como encerrado
+    t.vivo = false
+    try { velho?.kill() } catch { /* já saiu */ }
+  }
   if (!t.vivo) abrirProcesso(t, { retomar: t.tipo === 'claude' && temConversa(t.sessao) ? t.sessao : null })
   avisar()
   return meta(t)

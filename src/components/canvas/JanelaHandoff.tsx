@@ -57,7 +57,7 @@ export function JanelaHandoff({ alvo, aoFechar }: { alvo: AlvoHandoff; aoFechar:
   const json = () => JSON.stringify(montarArea(
     [{ tipo: 'sessao', agente: alvo.agente, titulo: alvo.titulo, pasta: alvo.pasta, handoff: texto!, x: alvo.x, y: alvo.y }, ...ligados!],
     ligados!.map((_, i) => [0, i + 1] as [number, number]),
-  ))
+  ), null, 2)
   const jsonRef = useRef(json)
   jsonRef.current = json
 
