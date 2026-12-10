@@ -150,6 +150,12 @@ function enviarAosClientes(t, d) {
   for (const c of t.clientes) if (c.readyState === 1) c.send(d)
 }
 
+/** O plink escreve os bytes do servidor crus no console, que os lia na página 850 ("Esta├º├Áes"): um cmd põe o console
+ * em UTF-8 antes. Programa e sessão vão pelo ambiente, lidos com !X! (expansão atrasada): um & no nome não vira comando. */
+export function comandoPutty(sessao) {
+  return { arquivo: 'cmd.exe', args: '/d /v:on /c "chcp 65001 >nul & "!PLINK_EXE!" -load "!PUTTY_SESSAO!""', env: { PLINK_EXE: PLINK, PUTTY_SESSAO: sessao } }
+}
+
 function abrirProcesso(t, { prompt, retomar } = {}) {
   const env = {}
   for (const [k, v] of Object.entries(process.env)) if (!HERDADAS.test(k)) env[k] = v
@@ -180,8 +186,10 @@ function abrirProcesso(t, { prompt, retomar } = {}) {
     args = [CODEX_JS, ...extrasDoAgente('codex', regrasAtuais()), ...(texto ? [texto] : [])]
   } else if (t.tipo === 'putty') {
     // plink é o PuTTY de linha de comando: usa endereço, porta e chaves já aceitas da sessão salva; senha no terminal
-    arquivo = PLINK
-    args = ['-load', t.putty]
+    const c = comandoPutty(t.putty)
+    arquivo = c.arquivo
+    args = c.args
+    Object.assign(env, c.env)
   } else if (t.tipo === 'git') {
     arquivo = 'powershell.exe'
     args = ['-NoLogo', '-NoExit', '-Command', 'git status -sb; git log --oneline -5']

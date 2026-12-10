@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import os from 'node:os'
-import { extrasDoAgente, LIBERADAS, EQUIPE, pedidoColado, pastaOuReserva, lerSessoesPutty, criar } from './terminais.mjs'
+import { extrasDoAgente, LIBERADAS, EQUIPE, pedidoColado, pastaOuReserva, lerSessoesPutty, criar, comandoPutty } from './terminais.mjs'
 
 test('pedidoColado manda ler o arquivo e avisa a pasta trocada e as checklists', () => {
   const p = pedidoColado({ arquivo: 'C:/h/x.md', pastaOriginal: 'D:/nao/existe', pastaUsada: 'C:/Users/TI', checklists: [{ id: 'b1', titulo: 'Deploy' }] })
@@ -61,3 +61,13 @@ test('terminal PuTTY só abre sessão salva: nome que não existe (ou parece op�
   assert.throws(() => criar({ tipo: 'putty', putty: '-proxycmd calc', cwd: os.homedir() }), /sessão do PuTTY não encontrada/)
   assert.throws(() => criar({ tipo: 'putty', cwd: os.homedir() }), /sessão do PuTTY não encontrada/)
 })
+
+test('PuTTY abre o plink com o console em UTF-8, e o nome da sessão vai só pelo ambiente', () => {
+  const c = comandoPutty('Loja & calc')
+  assert.equal(c.arquivo, 'cmd.exe')
+  assert.match(c.args, /chcp 65001/) // sem isso o console lê os bytes do servidor na página 850: "Esta├º├Áes"
+  assert.ok(!c.args.includes('Loja'), 'nome da sessão na linha de comando do cmd viraria comando com o &')
+  assert.equal(c.env.PUTTY_SESSAO, 'Loja & calc')
+  assert.match(c.env.PLINK_EXE, /plink\.exe$/i)
+})
+
