@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "start": "vite build && vite preview",
-    "conferir": "node servidor/conferir.mjs"
+    "conferir": "node servidor/conferir.mjs",
+    "testar": "node --test servidor/*.test.mjs src/lib/*.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.0",

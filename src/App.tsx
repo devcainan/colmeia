@@ -21,6 +21,7 @@ import { Porcentagens } from '@/components/painel/Porcentagens'
 import { HaQuanto } from '@/components/painel/comum'
 import { Canvas } from '@/components/canvas/Canvas'
 import { Atualizar } from '@/components/painel/Atualizar'
+import { Configuracoes } from '@/components/painel/Configuracoes'
 
 function lerTema() {
   try { return localStorage.getItem('painel-tema') || 'dark' } catch { return 'dark' }
@@ -84,6 +85,7 @@ export default function App() {
             <TabsTrigger value="canvas">Canvas{nTerminais ? ` · ${nTerminais}` : ''}</TabsTrigger>
             <TabsTrigger value="uso">Uso</TabsTrigger>
             <TabsTrigger value="historico">Histórico</TabsTrigger>
+            <TabsTrigger value="config">Configurações</TabsTrigger>
           </TabsList>
           <div className="ml-auto hidden shrink-0 items-center gap-2 md:flex">
             <Select value={agente} onValueChange={(v) => setAgente(v as Agente | 'todos')}>
@@ -167,6 +169,10 @@ export default function App() {
 
               <TabsContent value="historico">
                 <Historico agente={agente} projeto={projeto} aoAbrir={setAberta} />
+              </TabsContent>
+
+              <TabsContent value="config">
+                {dados.canvas && <Configuracoes handoff={dados.canvas.handoff} />}
               </TabsContent>
           </>
         )}

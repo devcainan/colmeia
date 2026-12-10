@@ -44,7 +44,7 @@ function BotaoMigrar({ s }: { s: Sessao }) {
       {estado && <span className="min-w-0 flex-1 truncate text-[10px] text-muted-foreground" title={estado}>{estado}</span>}
       <button onClick={(e) => { e.stopPropagation(); void ir() }} onDoubleClick={(e) => e.stopPropagation()}
         className={cn('ml-auto flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
-          confirmar ? 'border-transparent bg-[var(--espera)] text-black' : 'border-border hover:bg-accent')}
+          confirmar ? 'border-transparent bg-[var(--espera)] text-background' : 'border-border hover:bg-accent')}
         title="Fecha a sessão de fora e continua a mesma conversa num terminal do canvas (se estava trabalhando, continua)">
         <ArrowDown className="size-3 -rotate-90" />{confirmar ? 'Fechar a de fora e migrar?' : 'Migrar para o canvas'}
       </button>
@@ -66,11 +66,11 @@ export function Ponto({ cor, vivo }: { cor: string; vivo?: boolean }) {
 
 // Pontos de ligação dos dois lados: qualquer um liga a qualquer outro (o canvas usa o modo solto) e a
 // linha sai do lado virado para o outro nó.
-export function Lados({ cor }: { cor: string }) {
+export function Lados({ cor, className }: { cor: string; className?: string }) {
   return (
     <>
-      <Handle id="esq" type="source" position={Position.Left} className="!size-3 !border-2 !border-background" style={{ background: cor }} />
-      <Handle id="dir" type="source" position={Position.Right} className="!size-3 !border-2 !border-background" style={{ background: cor }} />
+      <Handle id="esq" type="source" position={Position.Left} className={cn('!size-3 !border-2 !border-background', className)} style={{ background: cor }} />
+      <Handle id="dir" type="source" position={Position.Right} className={cn('!size-3 !border-2 !border-background', className)} style={{ background: cor }} />
     </>
   )
 }
@@ -86,7 +86,7 @@ export function Redimensionar({ id, visivel, minW, minH, proporcao, alcas }: { i
   const { redimensionar, inicioRedimensionar } = useContext(Acoes)
   return (
     // selecionado: só uma borda fina; os cantos continuam puxando para redimensionar, mas sem bolinha à vista
-    <NodeResizer isVisible={visivel} minWidth={minW} minHeight={minH} keepAspectRatio={proporcao} lineClassName="!border-ring/50"
+    <NodeResizer isVisible={visivel} minWidth={minW} minHeight={minH} keepAspectRatio={proporcao} lineClassName="!border-selecao"
       handleClassName={cn('!size-3 !rounded-none !border-none !bg-transparent', alcas)}
       onResizeStart={() => inicioRedimensionar()} onResizeEnd={(_, p) => redimensionar(id, { x: p.x, y: p.y, w: p.width, h: p.height })} />
   )
@@ -209,7 +209,7 @@ export const NoTerminal = memo(function NoTerminal({ id, data, selected }: NodeP
       {t.tipo === 'git' && <PainelGit t={t} g={git} />}
       <TerminalXterm id={t.id} className="nodrag nowheel nopan min-h-0 flex-1 bg-[#0c0c10] px-1.5 pt-1" />
       {/* Claude e Codex: só o chat do próprio terminal; o campo extra fica para PowerShell e Git */}
-      {(t.tipo === 'shell' || t.tipo === 'git') && <ComandoRapido t={t} />}
+      {(t.tipo === 'shell' || t.tipo === 'git' || t.tipo === 'putty') && <ComandoRapido t={t} />}
       {lista.length > 0 && (
         <footer className="nodrag nowheel grid max-h-36 gap-1.5 overflow-y-auto border-t border-border/60 px-3 py-2">
           <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
@@ -535,7 +535,7 @@ export const NoFrame = memo(function NoFrame({ id, data, selected, width }: Node
     <div className="relative h-full w-full rounded-md" style={{ background: (f.opacidade ?? 12) ? opaco(cor, f.opacidade ?? 12, 'var(--background)') : undefined }}>
       <Redimensionar id={id} visivel={selected} minW={80} minH={60} alcas="!pointer-events-auto" />
       <div title={f.texto || 'Frame'} className="alca pointer-events-auto absolute bottom-full left-0 flex cursor-grab items-center overflow-hidden whitespace-nowrap pb-1 text-[13px] font-semibold active:cursor-grabbing [&_*]:truncate"
-        style={{ color: cor, maxWidth: largura, transform: `scale(${1 / zoom})`, transformOrigin: 'bottom left' }}>
+        style={{ color: `color-mix(in oklab, ${cor} 50%, var(--foreground))`, maxWidth: largura, transform: `scale(${1 / zoom})`, transformOrigin: 'bottom left' }}>
         <Titulo no={id} valor={f.texto || 'Frame'} aoSalvar={(v) => editarForma(f, { texto: v || 'Frame' })} />
       </div>
     </div>
@@ -554,14 +554,27 @@ export const NoRetangulo = memo(function NoRetangulo({ id, data, selected }: Nod
 
 const TAMANHO_TEXTO = 18
 
+/** Fontes do texto: as do app e as que já vêm no Windows (sem baixar nada; noutro sistema cai na genérica do fim). */
+export const FONTES: { id: string; nome: string; css: string }[] = [
+  { id: 'sans', nome: 'Padrão', css: 'var(--font-sans)' },
+  { id: 'serif', nome: 'Serifa', css: "Georgia, 'Times New Roman', serif" },
+  { id: 'mono', nome: 'Código', css: 'var(--font-mono)' },
+  { id: 'mao', nome: 'Manuscrita', css: "'Segoe Print', 'Comic Sans MS', cursive" },
+  { id: 'destaque', nome: 'Destaque', css: "Impact, 'Arial Black', sans-serif" },
+]
+export const cssDaFonte = (id?: string) => (FONTES.find((x) => x.id === id) ?? FONTES[0]).css
+
 export const NoTexto = memo(function NoTexto({ id, data, selected }: NodeProps<Node<DadosForma>>) {
   const { f } = data
   const { editando, setEditando } = useContext(Acoes)
   const [texto, mudar] = useRascunho(f.texto, (v) => editarForma(f, { texto: v }))
-  const estilo = { color: f.cor || 'var(--foreground)', fontSize: f.tamanho || TAMANHO_TEXTO, lineHeight: 1.3 }
+  const estilo = {
+    color: f.cor || 'var(--foreground)', fontSize: f.tamanho || TAMANHO_TEXTO, lineHeight: 1.3, fontFamily: cssDaFonte(f.fonte),
+    fontWeight: f.negrito ? 700 : undefined, fontStyle: f.italico ? 'italic' : undefined, textAlign: f.alinhar,
+  }
   const aqui = editando === id
   return (
-    <div className={cn('h-full w-full rounded-sm', selected && !aqui && 'outline outline-1 outline-ring/60')} onDoubleClick={() => setEditando(id)}>
+    <div className={cn('h-full w-full rounded-sm', selected && !aqui && 'outline outline-1 outline-selecao')} onDoubleClick={() => setEditando(id)}>
       <Redimensionar id={id} visivel={selected && !aqui} minW={40} minH={20} />
       {aqui ? (
         <textarea autoFocus value={texto} onChange={(e) => mudar(e.target.value)} onBlur={() => setEditando(null)}
@@ -580,9 +593,11 @@ export const NoTexto = memo(function NoTexto({ id, data, selected }: NodeProps<N
 export const NoImagem = memo(function NoImagem({ id, data, selected }: NodeProps<Node<DadosForma>>) {
   const { f } = data
   return (
-    <div className={cn('h-full w-full', selected && 'outline outline-2 outline-ring')}>
+    <div className={cn('group h-full w-full', selected && 'outline outline-2 outline-selecao')}>
       <Redimensionar id={id} visivel={selected} minW={30} minH={30} proporcao />
-      {f.url && <img src={api(f.url)} alt="" draggable={false} className="h-full w-full select-none object-fill" />}
+      {f.url && <img src={api(f.url)} alt={f.texto} draggable={false} className="h-full w-full select-none object-fill" />}
+      {/* ligada a um terminal, o agente vê a imagem pelo MCP (ver_imagens); os pontos só aparecem ao passar o mouse */}
+      <Lados cor="var(--ev-plano)" className={cn(!selected && 'opacity-0 group-hover:opacity-100')} />
     </div>
   )
 })
@@ -697,10 +712,10 @@ export function caminhoDoTraco(pontos: [number, number][], escala = 1000) {
 export const NoDesenho = memo(function NoDesenho({ id, data, selected }: NodeProps<Node<DadosForma>>) {
   const { f } = data
   return (
-    <div className={cn('h-full w-full', selected && 'outline outline-1 outline-dashed outline-ring')}>
+    <div className={cn('h-full w-full', selected && 'outline outline-1 outline-dashed outline-selecao')}>
       <Redimensionar id={id} visivel={selected} minW={4} minH={4} />
       <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="h-full w-full overflow-visible">
-        <path d={caminhoDoTraco(f.pontos || [])} fill="none" stroke={f.cor || 'var(--foreground)'} strokeWidth={f.espessura || 3}
+        <path d={caminhoDoTraco(f.pontos || [])} fill="none" stroke={f.cor || 'var(--foreground)'} strokeWidth={f.espessura || 3} strokeOpacity={(f.opacidade ?? 100) / 100}
           strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </svg>
     </div>

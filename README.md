@@ -18,9 +18,11 @@ Sessões abertas, o que cada uma está fazendo agora, contexto usado, uso do dia
 
 ### Canvas
 
-- **Terminais de verdade** (Claude, Codex, PowerShell e Git) dentro do canvas: dá para ver a resposta e digitar direto no terminal. Colar, rolar e selecionar texto funcionam em qualquer zoom.
+- **Terminais de verdade** (Claude, Codex, PowerShell, Git e PuTTY) dentro do canvas: dá para ver a resposta e digitar direto no terminal. Colar, rolar e selecionar texto funcionam em qualquer zoom.
+- **PuTTY no canvas**: botão direito no fundo > PuTTY lista as sessões salvas no PuTTY deste PC; cada uma abre um terminal com o `plink` (o PuTTY de linha de comando), usando endereço, porta e chaves já aceitas da sessão. Usuário e senha se digitam no terminal (o PuTTY não guarda senha). Sessões novas se criam no próprio PuTTY.
 - **Notas e checklists** ligadas a um terminal arrastando do ponto, como no n8n. *Enviar* manda a nota para o agente; *Executar* manda a checklist e o agente marca cada item. A nota tem abas como o Bloco de Notas do Windows 11: + cria, duplo clique renomeia, x ou botão do meio fecha. Nota tem fundo azul e checklist verde; o botão direito troca a cor.
 - **Vídeos e imagens dos agentes**: com o `mostrar_video`, o agente põe no canvas o que gerou (por exemplo, 5 versões de um vídeo), ligado a ele. Cada vídeo tem *Escolher esta versão*, e a escolha chega no terminal do agente.
+- **Imagens ligadas ao agente**: cole uma imagem no canvas e ligue-a a um terminal do Claude ou do Codex (pelos pontos que aparecem ao passar o mouse). Quando o pedido citar a imagem, o agente a vê com o `ver_imagens`.
 - **Páginas para testar**: com o `abrir_pagina`, o agente abre no canvas a página que quer que você teste (um localhost, um preview), num navegador embutido ligado a ele. Um clique libera a página; tem endereço, recarregar e abrir em outra aba.
 - **Organizar**: um clique monta um frame por agente, com as notas e checklists à esquerda, o terminal no centro (subagentes, trabalhadores e vídeos embaixo) e o Git e os widgets à direita. O resto vai numa fila embaixo. Ctrl+Z desfaz.
 - **Ir até o agente**: o botão de mira no dock lista os agentes e leva a visão até o frame de cada um. Tab vai ao próximo, Shift+Tab ao anterior e, segurando Tab, as setas andam só entre os que estão trabalhando. Com um terminal selecionado, o Tab fica com ele.
@@ -29,7 +31,7 @@ Sessões abertas, o que cada uma está fazendo agora, contexto usado, uso do dia
 - **Subagentes** aparecem embaixo da sessão ou do terminal que os abriu e seguem junto quando ele é movido.
 - **Migrar**: sessões abertas fora do painel são fechadas e retomadas dentro do canvas (`claude --resume`), continuando do ponto onde estavam.
 - **Reabre sozinho**: ao reiniciar o painel, os terminais voltam e quem estava trabalhando recebe o pedido de continuar.
-- **Passagem de contexto**: um Claude que passa do limite (350 mil tokens por padrão) escreve um resumo e continua num chat novo, no mesmo nó.
+- **Passagem de contexto**: um Claude que passa do limite (350 mil tokens por padrão, ajustável em Configurações) escreve um resumo e continua num chat novo, no mesmo nó.
 - **Widgets opcionais e ajustáveis** (botão direito › Widgets): validações pendentes, deploy (GitHub Actions), produção no ar (status, tempo de resposta e versão), botões rápidos que digitam no terminal ligado, cronômetro e calculadora (com teclado e as últimas contas).
 - **Formas**: frame, retângulo, texto, imagem, vídeo (arraste um MP4 para o quadro) e lápis. O frame tem fundo sólido e sem borda, com cor e tom no botão direito, e o nome dele fica do mesmo tamanho na tela em qualquer zoom.
 - **Atalhos**: Ctrl+Z e Ctrl+Shift+Z, Delete apaga o que estiver selecionado (terminal ou cronômetro contando pede confirmação), Espaço alinha os nós selecionados, Ctrl+roda dá zoom só no canvas, botão direito abre o menu do canvas, do nó ou da ligação, e a tesoura no meio corta uma ligação.
@@ -68,9 +70,13 @@ O terminal mostra o endereço com a chave, por exemplo `http://192.168.0.10:5190
 
 ## MCP `painel`
 
-Ferramentas: `criar_nota` (com abas, se quiser), `editar_nota`, `criar_checklist`, `adicionar_itens`, `marcar_item`, `mostrar_video`, `abrir_pagina`, `ver_canvas`, `abrir_git`, `abrir_terminal`, `trazer_sessao`, `esperar_terminal`, `ler_terminal`, `mandar_terminal` e `fechar_terminal`. O que o agente cria nasce ligado ao nó dele no canvas.
+Ferramentas: `criar_nota` (com abas, se quiser), `editar_nota`, `criar_checklist`, `adicionar_itens`, `marcar_item`, `mostrar_video`, `ver_imagens`, `abrir_pagina`, `ver_canvas`, `abrir_git`, `abrir_terminal`, `trazer_sessao`, `esperar_terminal`, `ler_terminal`, `mandar_terminal` e `fechar_terminal`. O que o agente cria nasce ligado ao nó dele no canvas.
 
 Você só fala com o agente. Sessão que ele abre fora do canvas aparece presa embaixo dele; se ela parar pedindo permissão, o painel avisa o agente (não você), e ele a traz como trabalhador com `trazer_sessao` e responde.
+
+Todo Claude e Codex que a Colmeia abre já vem com o MCP ligado e com as **regras de uso** dele, sem cadastro no PC. As regras ficam na aba **Configurações** (Salvar vale para as sessões abertas depois; *Voltar ao padrão* volta ao texto de `servidor/regras-padrao.md`). As ferramentas que só mexem no canvas (notas, checklists, imagens, Git, páginas e vídeos) rodam sem pedir permissão; as que mexem em outros terminais continuam pedindo.
+
+O cadastro abaixo continua valendo para as sessões que os agentes abrem por conta própria (fora dos terminais do canvas): sem ele, elas não carregam o MCP e não aparecem presas embaixo de quem as abriu.
 
 Claude Code:
 
@@ -87,6 +93,14 @@ args = ["C:/caminho/colmeia/servidor/mcp.mjs"]
 ```
 
 Os terminais Claude abertos pelo painel também podem usar o `servidor/equipe.mjs` pela linha de comando (`abrir`, `lista`, `esperar`, `tela`, `mandar`, `marcar`, `fechar`).
+
+## Copiar e colar entre Colmeias
+
+Como no n8n: a cópia é um JSON que só a Colmeia lê, levado pela área de transferência. Ele não depende de rede entre as Colmeias nem de arquivo do PC de origem (imagens vão embutidas).
+
+- **Ctrl+C** com notas, checklists, formas (inclusive imagens) e widgets selecionados copia tudo, com as ligações entre eles. Terminais selecionados ficam de fora: o Ctrl+C dentro de um terminal continua interrompendo. Vídeo acima de 20 MB fica fora da cópia; cronômetro copiado começa zerado.
+- **Gerar handoff** (botão direito num terminal Claude que já tem conversa, ou numa sessão de fora do Claude ou do Codex; terminal Codex do canvas ainda não tem): uma cópia da conversa escreve o handoff em segundo plano, sem interromper o agente e sem gravar sessão nova. A janela mostra o texto (dá para ajustar) e *Copiar* leva a sessão junto com as notas, checklists e imagens ligadas a ela. Leva de 30 s a alguns minutos, conforme o tamanho da conversa.
+- **Ctrl+V** no canvas de qualquer Colmeia recria os itens no ponto do mouse. Uma sessão pede confirmação e abre um agente novo que começa lendo o handoff, já ligado às notas e checklists que vieram com ela (o agente recebe os ids novos das checklists). Se a pasta da sessão não existe neste PC, ela abre na pasta padrão do canvas e o agente é avisado. Texto comum continua virando caixa de texto.
 
 ## De onde vêm os dados (só leitura)
 

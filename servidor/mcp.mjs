@@ -42,11 +42,15 @@ async function api(metodo, rota, corpo, tempo = 30000) {
   return j
 }
 
-const server = new McpServer({ name: 'painel', version: '1.0.0' })
+// vai para o prompt de sistema do agente: é assim que ele sabe que "a imagem" do pedido pode estar ligada a ele no canvas
+const server = new McpServer({ name: 'painel', version: '1.0.0' }, {
+  instructions: 'O usuário pode ligar imagens do canvas (prints, telas, referências) ao seu terminal. Quando o pedido mencionar uma imagem, print, tela, foto ou "isso aqui" que não veio na conversa, chame ver_imagens antes de responder: ela mostra as imagens ligadas a você. Se não houver nenhuma ligada, diga ao usuário para ligar a imagem ao seu terminal no canvas (arrastar do ponto da imagem até o terminal).',
+})
 
 function ferramenta(nome, descricao, esquema, fn) {
   server.registerTool(nome, { description: descricao, inputSchema: esquema }, async (args) => {
-    try { return { content: [{ type: 'text', text: await fn(args) }] } }
+    // a ferramenta devolve texto ou a lista de conteúdos pronta (texto e imagens)
+    try { const r = await fn(args); return { content: Array.isArray(r) ? r : [{ type: 'text', text: r }] } }
     catch (e) { return { content: [{ type: 'text', text: `erro: ${e.message}` }], isError: true } }
   })
 }
@@ -87,6 +91,38 @@ ferramenta('mostrar_video', 'Mostra no canvas um vídeo (MP4 ou WebM) ou uma ima
     const video = tipo.startsWith('video/')
     const f = await api('POST', '/api/formas', { tipo: video ? 'video' : 'imagem', url: j.url, texto: titulo || path.basename(arquivo), origem: ORIGEM, ...(video ? {} : { w: 360, h: 360 }) })
     return `${video ? 'Vídeo' : 'Imagem'} ${f.id} no canvas, ligado ao seu chat: ${f.texto}`
+  })
+
+// a API aceita até 5 MB por imagem em base64 (~3,7 MB de arquivo); maior vai só com o caminho, para o agente abrir pelo Read
+const MAX_IMAGEM = 3.7e6
+const MAX_JUNTAS = 8
+
+ferramenta('ver_imagens', 'Mostra as imagens do canvas que o usuário ligou ao seu terminal (prints, telas, referências), com o título e o arquivo no disco. Chame sempre que o pedido mencionar uma imagem, print ou tela que não veio na conversa.',
+  { imagem: z.string().optional().describe('id (ex.: f1a2b3c4) ou parte do título para ver só uma; vazio mostra todas') },
+  async ({ imagem }) => {
+    const q = new URLSearchParams()
+    if (ORIGEM.terminal) q.set('terminal', ORIGEM.terminal)
+    q.set('pidPai', String(ORIGEM.pidPai))
+    const { no, imagens } = await api('GET', `/api/formas/ligadas?${q}`)
+    if (!no) return 'Esta sessão não está no canvas do painel, então não tem imagens ligadas.'
+    const busca = (imagem || '').trim().toLowerCase()
+    const escolhidas = busca ? imagens.filter((i) => i.id.toLowerCase() === busca || i.titulo.toLowerCase().includes(busca)) : imagens
+    if (!escolhidas.length) {
+      return imagens.length
+        ? `Nenhuma imagem ligada bate com "${imagem}". Ligadas a você: ${imagens.map((i) => `${i.id}${i.titulo ? ` "${i.titulo}"` : ''}`).join(', ')}`
+        : 'Nenhuma imagem do canvas está ligada a você. Peça ao usuário para ligar a imagem ao seu terminal no canvas (arrastar do ponto da imagem até o terminal).'
+    }
+    const out = [{ type: 'text', text: `${escolhidas.length} imagem(ns) ligada(s) a você, da mais antiga para a mais nova:` }]
+    let juntas = 0
+    for (const [n, i] of escolhidas.entries()) {
+      let bytes = null
+      try { bytes = fs.readFileSync(i.arquivo) } catch { /* apagada do disco entre a lista e a leitura */ }
+      const junta = bytes && bytes.length <= MAX_IMAGEM && juntas < MAX_JUNTAS
+      const nota = !bytes ? ' (arquivo não encontrado)' : junta ? '' : ' (grande demais para vir junto: abra o arquivo)'
+      out.push({ type: 'text', text: `Imagem ${n + 1}: ${i.id}${i.titulo ? ` "${i.titulo}"` : ''} — arquivo: ${i.arquivo}${nota}` })
+      if (junta) { out.push({ type: 'image', data: bytes.toString('base64'), mimeType: i.tipo }); juntas++ }
+    }
+    return out
   })
 
 /** O que o endereço responde daqui: fora do ar, ou um site que não deixa abrir dentro de outra página (fica em branco). */

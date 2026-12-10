@@ -6,7 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
-import { execFile } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { cicloWidgets, ligarWidgets, listaWidgets, widgetExiste } from './widgets.mjs'
 import pty from 'node-pty'
 import headless from '@xterm/headless'
@@ -18,16 +18,72 @@ const ARQ_CANVAS = path.join(DIR, '..', '.canvas.json')
 export const DIR_IMAGENS = path.join(DIR, '..', '.canvas-imagens')
 const DIR_HANDOFF = path.join(os.homedir(), '.painel-agentes', 'handoffs')
 export const EQUIPE = path.join(DIR, 'equipe.mjs').replace(/\\/g, '/')
+// junto do .canvas.json: a Colmeia de teste (outra pasta) não pisa nas regras da de verdade
+const ARQ_REGRAS = path.join(DIR, '..', '.regras.md')
+const MCP = path.join(DIR, 'mcp.mjs').replace(/\\/g, '/')
+export const REGRAS_PADRAO = fs.readFileSync(path.join(DIR, 'regras-padrao.md'), 'utf8')
+// ferramentas do painel que só mexem no canvas: sem pedir permissão. As que mexem em outros terminais continuam pedindo.
+export const LIBERADAS = ['criar_nota', 'editar_nota', 'criar_checklist', 'adicionar_itens', 'marcar_item', 'ver_canvas', 'ver_imagens', 'abrir_git', 'abrir_pagina', 'mostrar_video']
 
-const CLAUDE = [path.join(os.homedir(), '.local', 'bin', 'claude.exe')].find((f) => fs.existsSync(f)) || 'claude.exe'
-const CODEX_JS = path.join(process.env.APPDATA || '', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js')
+export const CLAUDE = [path.join(os.homedir(), '.local', 'bin', 'claude.exe')].find((f) => fs.existsSync(f)) || 'claude.exe'
+const PLINK = [path.join(process.env.ProgramFiles || 'C:/Program Files', 'PuTTY', 'plink.exe')].find((f) => fs.existsSync(f)) || 'plink.exe'
+
+/** Nomes das sessões salvas no PuTTY, a partir da saída do reg query (o PuTTY grava espaço e símbolos como %XX). */
+export function lerSessoesPutty(saida) {
+  return String(saida).split(/\r?\n/)
+    .map((l) => /\\PuTTY\\Sessions\\(.+)$/.exec(l.trim())?.[1])
+    .filter(Boolean)
+    .map((n) => { try { return decodeURIComponent(n) } catch { return n } })
+    .filter((n) => n !== 'Default Settings')
+}
+
+export function sessoesPutty() {
+  try {
+    return lerSessoesPutty(execFileSync('reg', ['query', 'HKCU\\Software\\SimonTatham\\PuTTY\\Sessions'], { encoding: 'utf8', windowsHide: true, timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'] }))
+  } catch { return [] } // sem PuTTY ou sem sessão salva
+}
+
+export const CODEX_JS = path.join(process.env.APPDATA || '', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js')
 
 // O que a sessão que subiu o painel deixou no ambiente e não pode vazar para os terminais
-const HERDADAS = /^(CLAUDECODE|CLAUDE_PID|CLAUDE_CODE_(CHILD_SESSION|ENTRYPOINT|MESSAGING_SOCKET|MESSAGING_TOKEN|SESSION_ATTENDED|SESSION_ID|SSE_PORT))$/
+export const HERDADAS = /^(CLAUDECODE|CLAUDE_PID|CLAUDE_CODE_(CHILD_SESSION|ENTRYPOINT|MESSAGING_SOCKET|MESSAGING_TOKEN|SESSION_ATTENDED|SESSION_ID|SSE_PORT))$/
+
+/**
+ * MCP painel e regras para toda sessão que a Colmeia abre, sem depender do cadastro do PC. No Claude as regras vão
+ * por arquivo (linha de comando do Windows corta em ~32 mil); tudo com '=' numa peça só, senão a opção engole o prompt.
+ */
+export function extrasDoAgente(tipo, regras) {
+  if (tipo === 'codex') {
+    // o Codex não passa o ambiente ao MCP: env_vars leva o terminal dono, a porta e a chave da Colmeia
+    const ambiente = ['PAINEL_TERMINAL', 'COLMEIA_DONO', 'PAINEL_PORTA', 'PAINEL_CHAVE']
+    return ['-c', `mcp_servers.painel.command=${JSON.stringify(process.execPath)}`, '-c', `mcp_servers.painel.args=${JSON.stringify([MCP])}`,
+      '-c', `mcp_servers.painel.env_vars=${JSON.stringify(ambiente)}`,
+      '-c', `mcp_servers.painel.tools={${LIBERADAS.map((n) => `${n}={approval_mode="approve"}`).join(',')}}`,
+      '-c', `developer_instructions=${JSON.stringify(regras)}`]
+  }
+  return [
+    `--mcp-config=${JSON.stringify({ mcpServers: { painel: { command: process.execPath, args: [MCP] } } })}`,
+    '--append-system-prompt-file', ARQ_REGRAS,
+    `--allowedTools=${[`Bash(node ${EQUIPE}:*)`, ...LIBERADAS.map((n) => `mcp__painel__${n}`)].join(',')}`,
+  ]
+}
+
+export function regrasAtuais() { return canvas.regras ?? REGRAS_PADRAO }
+
+function gravarRegras() { fs.writeFileSync(ARQ_REGRAS, regrasAtuais()) }
+
+/** null, vazio ou igual ao padrão volta ao padrão. Vale para as sessões abertas depois. */
+export function salvarRegras(texto) {
+  const t = texto == null ? '' : String(texto)
+  if (t.length > 20000) throw new Error('as regras passam de 20 mil caracteres')
+  canvas.regras = !t.trim() || t === REGRAS_PADRAO ? null : t
+  gravarRegras()
+  gravar()
+}
 // Claude parado num pedido de permissão: precisa de alguém no terminal
 const PEDINDO_PERMISSAO = /Do you want to (proceed|make this edit|create|allow)|Would you like to proceed|Allow .{1,40} to run/i
 
-const PADRAO = { posicoes: {}, terminais: [], handoff: { ligado: true, limite: 350000 }, blocos: [], ligacoes: [], formas: [], donos: {} }
+const PADRAO = { posicoes: {}, terminais: [], handoff: { ligado: true, limite: 350000 }, regras: null, blocos: [], ligacoes: [], formas: [], donos: {} }
 // sessão de fora aberta por um agente do canvas: o MCP dela grava aqui <pid do claude>.json com o terminal dono
 const DIR_DONOS = path.join(os.homedir(), '.painel-agentes', 'donos')
 const terminais = new Map()
@@ -45,8 +101,8 @@ function lerCanvas() {
 let gravando = null
 function gravar() {
   // vivo e trabalhando: para reabrir sozinho depois de um reinício do painel
-  canvas.terminais = [...terminais.values()].map(({ id, tipo, titulo, cwd, papel, pai, paiSessao, criadoEm, chat, sessao, modo, vivo, status }) =>
-    ({ id, tipo, titulo, cwd, papel, pai, paiSessao, criadoEm, chat, sessao, modo, vivo, trabalhando: status === 'trabalhando' }))
+  canvas.terminais = [...terminais.values()].map(({ id, tipo, titulo, cwd, papel, pai, paiSessao, criadoEm, chat, sessao, modo, vivo, status, putty }) =>
+    ({ id, tipo, titulo, cwd, papel, pai, paiSessao, criadoEm, chat, sessao, modo, vivo, trabalhando: status === 'trabalhando', putty }))
   clearTimeout(gravando)
   gravando = setTimeout(() => fs.writeFile(ARQ_CANVAS, JSON.stringify(canvas, null, 1), () => {}), 300)
 }
@@ -109,7 +165,7 @@ function abrirProcesso(t, { prompt, retomar } = {}) {
     // o equipe.mjs só fala com o painel: abrir trabalhadores (líder) e marcar checklists do canvas
     // com '=' numa peça só: separado, o --allowedTools aceita vários valores e engolia o prompt que vem depois
     // (o chat novo da passagem de contexto, o líder e os trabalhadores abriam sem o pedido)
-    args.push(`--allowedTools=Bash(node ${EQUIPE}:*)`)
+    args.push(...extrasDoAgente('claude', ''))
     // conversa que está rodando em segundo plano: abre a mesma com attach; --resume abriria outra cópia trabalhando junto
     const atual = retomar ? continuacao(retomar) : null
     if (atual && sessaoAberta(atual)?.bg) {
@@ -121,7 +177,11 @@ function abrirProcesso(t, { prompt, retomar } = {}) {
     }
   } else if (t.tipo === 'codex') {
     arquivo = process.execPath
-    args = [CODEX_JS, ...(texto ? [texto] : [])]
+    args = [CODEX_JS, ...extrasDoAgente('codex', regrasAtuais()), ...(texto ? [texto] : [])]
+  } else if (t.tipo === 'putty') {
+    // plink é o PuTTY de linha de comando: usa endereço, porta e chaves já aceitas da sessão salva; senha no terminal
+    arquivo = PLINK
+    args = ['-load', t.putty]
   } else if (t.tipo === 'git') {
     arquivo = 'powershell.exe'
     args = ['-NoLogo', '-NoExit', '-Command', 'git status -sb; git log --oneline -5']
@@ -157,7 +217,8 @@ function abrirProcesso(t, { prompt, retomar } = {}) {
 function registro(dados) {
   return {
     id: dados.id || crypto.randomBytes(4).toString('hex'),
-    tipo: ['claude', 'codex', 'shell', 'git'].includes(dados.tipo) ? dados.tipo : 'claude',
+    tipo: ['claude', 'codex', 'shell', 'git', 'putty'].includes(dados.tipo) ? dados.tipo : 'claude',
+    putty: typeof dados.putty === 'string' ? dados.putty : null,
     titulo: String(dados.titulo || '').slice(0, 80) || null,
     cwd: dados.cwd, papel: dados.papel || null, pai: dados.pai || null, modo: dados.modo || 'default',
     paiSessao: typeof dados.paiSessao === 'string' ? dados.paiSessao.slice(0, 64) : null,
@@ -186,8 +247,42 @@ function noDoAgente({ terminal, pidPai, sessao } = {}) {
   return `s:${id}`
 }
 
+/** A primeira pasta que existe: a da sessão colada, a padrão do canvas ou a do usuário. */
+export function pastaOuReserva(pasta, reserva) {
+  for (const p of [pasta, reserva]) {
+    if (!p) continue
+    try { const r = path.resolve(String(p)); if (fs.statSync(r).isDirectory()) return r } catch { /* não existe neste PC */ }
+  }
+  return os.homedir()
+}
+
+/** Primeira mensagem da sessão colada de outra Colmeia: ler o handoff gravado e seguir dali. */
+export function pedidoColado({ arquivo, pastaOriginal, pastaUsada, checklists }) {
+  let p = `Você continua um trabalho começado em outra sessão, possivelmente em outro PC. Leia primeiro ${arquivo}, que tem o objetivo, o que já foi feito e o próximo passo, e siga a partir dali.`
+  if (pastaOriginal && path.resolve(pastaOriginal) !== path.resolve(pastaUsada)) p += ` A pasta original era ${pastaOriginal}, que não existe neste PC; você está em ${pastaUsada}.`
+  if (checklists.length) p += `\nSuas checklists no canvas: ${checklists.map((c) => `${c.titulo} (id ${c.id})`).join('; ')}.`
+  return p
+}
+
 export function criar(dados) {
-  const t = registro({ ...dados, id: null, criadoEm: null, chat: 1, sessao: null, cwd: pastaValida(dados.cwd) })
+  // o nome vai como argumento do plink: só sessão salva, para não virar opção dele
+  if (dados.tipo === 'putty' && !sessoesPutty().includes(dados.putty)) throw new Error('sessão do PuTTY não encontrada')
+  // sessão colada (Ctrl+V de outra Colmeia): o handoff vai para um arquivo e o agente começa lendo ele
+  const colado = dados.handoff !== undefined
+  if (colado && (typeof dados.handoff !== 'string' || !dados.handoff.trim() || dados.handoff.length > 200000 || !['claude', 'codex'].includes(dados.tipo))) throw new Error('handoff inválido')
+  const cwd = colado ? pastaOuReserva(dados.cwd, dados.pastaReserva) : pastaValida(dados.cwd)
+  const titulo = colado ? `${String(dados.titulo || 'Sessão').trim().slice(0, 71)} (colado)` : dados.titulo
+  const t = registro({ ...dados, titulo, id: null, criadoEm: null, chat: 1, sessao: null, cwd })
+  let prompt = dados.prompt
+  if (colado) {
+    fs.mkdirSync(DIR_HANDOFF, { recursive: true })
+    const arquivo = path.join(DIR_HANDOFF, `${t.id}-colado.md`).replace(/\\/g, '/')
+    fs.writeFileSync(arquivo, dados.handoff)
+    const checklists = (Array.isArray(dados.checklists) ? dados.checklists : [])
+      .filter((c) => typeof c?.id === 'string' && typeof c?.titulo === 'string' && c.id && c.titulo).slice(0, 20)
+      .map((c) => ({ id: c.id.slice(0, 20), titulo: c.titulo.slice(0, 80) }))
+    prompt = pedidoColado({ arquivo, pastaOriginal: typeof dados.cwd === 'string' ? dados.cwd : '', pastaUsada: cwd, checklists })
+  }
   if (!t.pai && !t.paiSessao && dados.pidPai) {
     const no = noDoAgente({ pidPai: dados.pidPai })
     if (no?.startsWith('t:')) t.pai = no.slice(2)
@@ -198,7 +293,7 @@ export function criar(dados) {
   if ((t.pai || t.paiSessao) && !t.papel && (t.tipo === 'claude' || t.tipo === 'codex')) t.papel = 'trabalhador'
   terminais.set(t.id, t)
   const retomar = t.tipo === 'claude' && dados.retomar ? String(dados.retomar) : null
-  abrirProcesso(t, { prompt: dados.prompt, retomar })
+  abrirProcesso(t, { prompt, retomar })
   if (retomar && !t.sessao) t.sessao = retomar // abrirProcesso já pôs a de segundo plano, quando é o caso
   avisar()
   gravar()
@@ -288,7 +383,7 @@ export function renomear(id, titulo) {
 function digitar(t, texto) {
   if (!t.proc) return false
   const p = t.proc
-  p.write(t.tipo === 'shell' || t.tipo === 'git' ? texto : `\x1b[200~${texto}\x1b[201~`)
+  p.write(t.tipo === 'shell' || t.tipo === 'git' || t.tipo === 'putty' ? texto : `\x1b[200~${texto}\x1b[201~`)
   setTimeout(() => { if (t.proc === p) p.write('\r') }, 300)
   t.ultimaEntrada = Date.now()
   return true
@@ -529,10 +624,14 @@ function limparPontos(pontos) {
   return pontos.slice(0, 4000).filter((p) => Array.isArray(p) && p.length === 2).map(([x, y]) => [Math.round(num(x, 0) * 1000) / 1000, Math.round(num(y, 0) * 1000) / 1000])
 }
 
-function campos(f, { cor, texto, tamanho, pontos, espessura, opacidade, url }) {
+function campos(f, { cor, texto, tamanho, pontos, espessura, opacidade, url, fonte, negrito, italico, alinhar }) {
   if (url !== undefined && f.tipo === 'pagina') f.url = enderecoDaPagina(url)
   if (typeof cor === 'string') f.cor = cor.slice(0, 40)
-  if (opacidade !== undefined) f.opacidade = Math.min(Math.max(num(opacidade, 5), 0), 100) // fundo do frame, em %
+  if (opacidade !== undefined) f.opacidade = Math.min(Math.max(num(opacidade, 5), 0), 100) // fundo do frame ou tinta do lápis, em %
+  if (typeof fonte === 'string') f.fonte = fonte.slice(0, 20)
+  if (negrito !== undefined) f.negrito = !!negrito
+  if (italico !== undefined) f.italico = !!italico
+  if (['left', 'center', 'right'].includes(alinhar)) f.alinhar = alinhar
   if (texto !== undefined) f.texto = String(texto).slice(0, 20000)
   if (tamanho !== undefined) f.tamanho = Math.min(Math.max(num(tamanho, 16), 8), 200)
   if (espessura !== undefined) f.espessura = Math.min(Math.max(num(espessura, 3), 1), 40)
@@ -587,6 +686,18 @@ export function escolherForma(id) {
   if (!alvos.length) throw new Error('este vídeo não está ligado a nenhum terminal')
   const texto = `[Canvas] O usuário escolheu esta versão: "${f.texto || (f.tipo === 'video' ? 'vídeo' : 'imagem')}" (${no}, ${f.url}). Siga com ela.`
   return { resultados: alvos.map((t) => ({ terminal: t, ...mandar(t, texto, true) })) }
+}
+
+/** Imagens do canvas ligadas ao agente que pergunta (MCP ver_imagens), da mais antiga para a mais nova, com o arquivo no disco. */
+export function imagensLigadas(origem) {
+  const no = noDoAgente(origem)
+  if (!no) return { no: null, imagens: [] }
+  const ligadas = new Set(canvas.ligacoes.flatMap((l) => (l.de === no ? [l.para] : l.para === no ? [l.de] : [])))
+  const imagens = canvas.formas.filter((f) => f.tipo === 'imagem' && ligadas.has(`f:${f.id}`)).flatMap((f) => {
+    const a = arquivoDaImagem(path.basename(f.url || ''))
+    return a ? [{ id: f.id, titulo: f.texto || '', arquivo: a.arq, tipo: a.tipo, criadoEm: f.criadoEm }] : []
+  })
+  return { no, imagens }
 }
 
 export function apagarForma(id) {
@@ -786,6 +897,7 @@ export function iniciarTerminais({ porPid, aberta, continua }) {
   ligarWidgets({ canvas, terminais, mandar, avisar, gravar })
   if (iniciado) return
   iniciado = true
+  gravarRegras() // o --append-system-prompt-file dos terminais que reabrem já lê o arquivo
   // Terminais da última vez: os que estavam abertos reabrem sozinhos (Claude na mesma conversa e, se estava
   // trabalhando, com "continue"); os que já estavam encerrados ficam com Retomar
   const voltar = []

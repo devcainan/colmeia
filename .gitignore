@@ -6,3 +6,5 @@ dist
 .cotacao
 *.log
 DEMANDAS.md
+.regras.md
+.superpowers/

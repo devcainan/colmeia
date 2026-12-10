@@ -46,7 +46,7 @@ export function Encaixe({ ativo }: { ativo: boolean }) {
   return (
     <>
       <span className="pointer-events-none absolute -inset-1.5 z-10 rounded-2xl border-2 encaixe-borda" style={{ borderColor: ENCAIXE }} />
-      <span className="pointer-events-none absolute -top-3.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-white shadow-lg" style={{ background: ENCAIXE }}>
+      <span className="pointer-events-none absolute -top-3.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-background shadow-lg" style={{ background: ENCAIXE }}>
         <Link2 className="size-3" />soltar para ligar
       </span>
     </>

@@ -72,7 +72,7 @@ function Casca({ id, w, selected, ajustes, children, direita }: {
 
 const WValidacoes = ({ id, d, selected }: { id: string; d: DadosNoWidget; selected: boolean }) => (
   <Casca id={id} w={d.w} selected={selected}
-    direita={d.validacoes.length > 0 && <span className="rounded-full px-1.5 text-[10px] font-medium text-black" style={{ background: 'var(--espera)' }}>{d.validacoes.length}</span>}>
+    direita={d.validacoes.length > 0 && <span className="rounded-full px-1.5 text-[10px] font-medium text-background" style={{ background: 'var(--espera)' }}>{d.validacoes.length}</span>}>
     {d.validacoes.length === 0 ? (
       <p className="grid h-full place-items-center p-4 text-center text-xs text-muted-foreground">Nada esperando você. Quando um agente marcar um item com [validar], ele aparece aqui.</p>
     ) : (
@@ -390,7 +390,7 @@ function WCalculadora({ id, d, selected }: { id: string; d: DadosNoWidget; selec
             <button key={k} onClick={() => apertar(k)}
               className={cn('rounded-md text-sm font-medium transition-colors active:scale-95',
                 ehOp(k) || k === '%' ? 'bg-accent/70 hover:bg-accent' : k === 'C' || k === '⌫' || k === '±' ? 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground' : 'bg-muted/60 hover:bg-accent',
-                k === '=' && 'text-black hover:opacity-90')}
+                k === '=' && 'text-background hover:opacity-90')}
               style={k === '=' ? { background: COR_WIDGET.calculadora } : undefined}>
               {k}
             </button>

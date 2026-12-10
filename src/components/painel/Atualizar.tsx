@@ -12,7 +12,7 @@ export function Atualizar({ a }: { a: NonNullable<Retrato['atualizacao']> }) {
   const novidade = `${a.atras === 1 ? '1 atualização' : `${a.atras} atualizações`} no GitHub: ${a.titulo}`
 
   const perguntar = (titulo: string, linhas: string[], botao: string) => setPergunta({
-    titulo, linhas, botao,
+    titulo, linhas, botao, perigo: false,
     responder: async (sim) => {
       setPergunta(null)
       if (!sim) return

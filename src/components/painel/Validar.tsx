@@ -39,7 +39,7 @@ export function Validar({ terminal, titulo }: { terminal: string; titulo: string
         className="h-7 w-full rounded-md border border-border bg-background px-2 text-xs outline-none focus:border-ring"
       />
       <div className="flex gap-1.5">
-        <Button size="sm" disabled={enviando} onClick={() => void responder(true)} className="h-7 flex-1 gap-1 text-xs" style={{ background: 'var(--ok)', color: '#fff' }}>
+        <Button size="sm" disabled={enviando} onClick={() => void responder(true)} className="h-7 flex-1 gap-1 text-xs" style={{ background: 'var(--ok)', color: 'var(--background)' }}>
           <Check className="size-3.5" /> Aprovar
         </Button>
         <Button size="sm" variant="outline" disabled={enviando} onClick={() => void responder(false)} className="h-7 flex-1 gap-1 text-xs">

@@ -1,12 +1,15 @@
 import { useEffect, useRef } from 'react'
-import { TriangleAlert } from 'lucide-react'
+import { Info, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
-export type Pergunta = { titulo: string; linhas: string[]; botao: string; responder: (sim: boolean) => void }
+/** perigo: false para o que não apaga nem para nada (o vermelho fica só para o que destrói). */
+export type Pergunta = { titulo: string; linhas: string[]; botao: string; perigo?: boolean; responder: (sim: boolean) => void }
 
 /** Aviso de "tem certeza?" no meio da tela. Enter confirma, Esc ou clicar fora cancela. */
 export function Confirmar({ pergunta }: { pergunta: Pergunta }) {
   const botao = useRef<HTMLButtonElement>(null)
+  const perigo = pergunta.perigo !== false
   useEffect(() => {
     botao.current?.focus()
     const tecla = (e: KeyboardEvent) => {
@@ -24,7 +27,9 @@ export function Confirmar({ pergunta }: { pergunta: Pergunta }) {
       <div role="alertdialog" aria-modal="true" aria-labelledby="confirmar-titulo"
         className="grid w-full max-w-md gap-4 rounded-xl border border-border bg-popover p-5 text-popover-foreground shadow-2xl animate-in zoom-in-95">
         <div className="flex items-start gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-destructive/15 text-destructive"><TriangleAlert className="size-4.5" /></span>
+          <span className={cn('grid size-9 shrink-0 place-items-center rounded-full', perigo ? 'bg-destructive/15 text-destructive' : 'bg-muted text-foreground')}>
+            {perigo ? <TriangleAlert className="size-4.5" /> : <Info className="size-4.5" />}
+          </span>
           <div className="grid min-w-0 gap-1.5">
             <h2 id="confirmar-titulo" className="text-sm font-medium">{pergunta.titulo}</h2>
             {pergunta.linhas.map((l, i) => <p key={i} className="text-xs leading-relaxed text-muted-foreground">{l}</p>)}
@@ -32,7 +37,7 @@ export function Confirmar({ pergunta }: { pergunta: Pergunta }) {
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="outline" size="sm" onClick={() => pergunta.responder(false)}>Cancelar</Button>
-          <Button ref={botao} variant="destructive" size="sm" onClick={() => pergunta.responder(true)}>{pergunta.botao}</Button>
+          <Button ref={botao} variant={perigo ? 'destructive' : 'default'} size="sm" onClick={() => pergunta.responder(true)}>{pergunta.botao}</Button>
         </div>
       </div>
     </div>

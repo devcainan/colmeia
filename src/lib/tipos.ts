@@ -132,7 +132,7 @@ export interface PlanoClaude {
   em: number
 }
 
-export type TipoTerminal = 'claude' | 'codex' | 'shell' | 'git'
+export type TipoTerminal = 'claude' | 'codex' | 'shell' | 'git' | 'putty'
 export type StatusTerminal = 'trabalhando' | 'parada' | 'aguardando' | 'encerrado'
 
 export interface Terminal {
@@ -189,8 +189,13 @@ export interface Forma {
   espessura?: number
   pontos?: [number, number][]
   url?: string
-  /** tom do fundo do frame, em % da cor sobre o fundo do canvas (padrão 12; 0 = sem fundo) */
+  /** frame: tom do fundo, em % da cor sobre o fundo do canvas (padrão 12; 0 = sem fundo). Desenho: opacidade da tinta (padrão 100) */
   opacidade?: number
+  /** texto: chave de FONTES (nos.tsx), negrito, itálico e alinhamento */
+  fonte?: string
+  negrito?: boolean
+  italico?: boolean
+  alinhar?: 'left' | 'center' | 'right'
   criadoEm: number
 }
 
@@ -273,4 +278,9 @@ export interface Detalhe extends Sessao {
   ferramentas: [string, number][]
   porModelo: Record<string, number>
   custoPorModelo: Record<string, number>
+  /** o primeiro pedido e os mais recentes (até 50), com o texto inteiro */
+  pedidos: { t: number; texto: string }[]
+  ultimaResposta: { t: number; texto: string } | null
+  /** hash e branch só quando o git imprimiu; com "git commit -q" vem só a mensagem */
+  commits: { t: number; hash: string | null; branch: string | null; msg: string }[]
 }

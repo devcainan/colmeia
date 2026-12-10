@@ -6,7 +6,7 @@ import { api, urlWs } from '@/lib/dados'
 
 const TEMA = {
   background: '#0c0c10', foreground: '#e6e6ea', cursor: '#e6e6ea', selectionBackground: '#3a3a4a',
-  black: '#1c1c22', brightBlack: '#5c5c66', red: '#f0707a', brightRed: '#ff8f97', green: '#7ccf8a', brightGreen: '#98e3a4',
+  black: '#1c1c22', brightBlack: '#80808c', red: '#f0707a', brightRed: '#ff8f97', green: '#7ccf8a', brightGreen: '#98e3a4',
   yellow: '#e8c06a', brightYellow: '#f5d48a', blue: '#78a6f5', brightBlue: '#9bbdff', magenta: '#c49bf0', brightMagenta: '#d7b6ff',
   cyan: '#6fcfd6', brightCyan: '#8fe3e9', white: '#d6d6dc', brightWhite: '#ffffff',
   // barra de rolagem igual à do resto do painel (index.css): pílula fina, sem a borda da régua

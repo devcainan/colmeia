@@ -6,6 +6,7 @@ import os from 'node:os'
 import { iniciar, retrato, historico, detalhe, aoMudar, sessaoPorPid, sessaoAberta, continuacao } from './leitor.mjs'
 import * as T from './terminais.mjs'
 import * as W from './widgets.mjs'
+import { gerarHandoff } from './handoff.mjs'
 import { iniciarUsoDoPlano, usoDoPlano } from './uso-plano.mjs'
 import { iniciarAtualizacao, atualizacao, atualizar } from './atualizar.mjs'
 
@@ -59,6 +60,10 @@ async function rotasFormas(req, res, u) {
   if (escolha && req.method === 'POST') {
     const r = T.escolherForma(escolha[1])
     return r ? json(res, r) : json(res, { erro: 'não encontrado' }, 404)
+  }
+  if (u.pathname === '/api/formas/ligadas' && req.method === 'GET') {
+    const q = u.searchParams
+    return json(res, T.imagensLigadas({ terminal: q.get('terminal') || null, pidPai: q.get('pidPai') || null }))
   }
   const img = u.pathname.match(/^\/api\/formas\/imagem\/([\w.]+)$/)
   const ou404 = (x) => (x ? json(res, x) : json(res, { erro: 'não encontrado' }, 404))
@@ -139,6 +144,15 @@ async function rotasTerminais(req, res, u) {
     if (u.pathname === '/api/migrar' && req.method === 'POST') { const c = await lerCorpo(req); return json(res, await T.migrar(c.sessao, c.pai ? String(c.pai) : null)) }
     const dono = u.pathname.match(/^\/api\/donos\/([\w-]+)$/)
     if (dono && req.method === 'PUT') { const c = await lerCorpo(req); return json(res, T.marcarDono(dono[1], c.terminal ?? null)) }
+    if (u.pathname === '/api/handoff' && req.method === 'POST') {
+      const d = detalhe(String((await lerCorpo(req)).sessao || ''))
+      if (!d || (d.agente !== 'claude' && d.agente !== 'codex')) return json(res, { erro: 'sessão não encontrada' }, 404)
+      return json(res, { texto: await gerarHandoff({ sessao: d.id, agente: d.agente, pasta: d.pasta, modelo: d.modelo }) })
+    }
+    // Configurações: rota própria para as regras não viajarem em toda atualização do canvas
+    if (u.pathname === '/api/putty' && req.method === 'GET') return json(res, { sessoes: T.sessoesPutty() })
+    if (u.pathname === '/api/config' && req.method === 'GET') return json(res, { regras: T.regrasAtuais(), padrao: T.REGRAS_PADRAO, personalizadas: T.regrasAtuais() !== T.REGRAS_PADRAO })
+    if (u.pathname === '/api/config' && req.method === 'PUT') { T.salvarRegras((await lerCorpo(req)).regras ?? null); return json(res, { ok: true }) }
     if (u.pathname === '/api/canvas' && req.method === 'PUT') { T.salvarCanvas(await lerCorpo(req)); return json(res, { ok: true }) }
     if (m && !m[2] && req.method === 'DELETE') return T.fechar(m[1]) ? json(res, { ok: true }) : json(res, { erro: 'terminal não encontrado' }, 404)
     if (m && !m[2] && req.method === 'PATCH') {
@@ -173,7 +187,7 @@ function rotas(chave) {
     if (!req.url?.startsWith('/api/')) return next()
     const u = new URL(req.url, 'http://painel')
     const comChave = u.searchParams.get('chave') === chave
-    if (/^\/api\/(terminais|lider|canvas|blocos|ligacoes|formas|migrar|widgets|donos|atualizar)/.test(u.pathname)) {
+    if (/^\/api\/(terminais|lider|canvas|blocos|ligacoes|formas|migrar|widgets|donos|atualizar|config|handoff|putty)/.test(u.pathname)) {
       if (!comChave) return json(res, { erro: 'chave inválida' }, 401)
       // criar, apagar, ligar e desfazer aparecem na hora nos navegadores (antes esperavam o lote de 0,7 s)
       return rotasTerminais(req, res, u).finally(() => { if (req.method !== 'GET') T.avisarJa() })

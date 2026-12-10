@@ -5,8 +5,8 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import {
-  CircleStop, Crown, Eye, EyeOff, Frame as IconeFrame, Gauge, GitBranch, ImagePlus, Info, LayoutDashboard, LayoutGrid, ListChecks, Maximize, Maximize2, MousePointer2, Pencil,
-  Link2, LocateFixed, Play, Plus, RotateCcw, Send, Square, StickyNote, Terminal as IconeTerminal, Trash2, Type, Unlink, type LucideIcon,
+  AlignCenter, AlignLeft, AlignRight, Bold, ClipboardCopy, Italic, Minus, CircleStop, Crown, Eye, EyeOff, Frame as IconeFrame, GitBranch, ImagePlus, Info, LayoutDashboard, LayoutGrid, ListChecks, Maximize, Maximize2, MousePointer2, Pencil,
+  Link2, LocateFixed, Play, Plus, RotateCcw, Send, Server, Square, StickyNote, Terminal as IconeTerminal, Trash2, Type, Unlink, type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -24,12 +24,14 @@ import {
   passoLigacaoCriada, passoMovimento, refazer, registrar, type Passo,
 } from './historico'
 import { Confirmar, type Pergunta } from './Confirmar'
+import { JanelaHandoff, type AlvoHandoff } from './JanelaHandoff'
+import { dataUrlDe, lerArea, montarArea, type Area, type ItemArea } from '@/lib/area'
 import { TerminalXterm } from './TerminalXterm'
 import { MenuContexto, type ItemMenu, type Menu } from './MenuContexto'
 import { cortar, tiposDeAresta, type DadosAresta } from './arestas'
 import { LinhaDeLigacao } from './ligacao'
 import { LogoClaude, LogoCodex, type Icone } from './logos'
-import { Acoes, caminhoDoTraco, tiposDeNo, type AcoesCanvas, type DadosBloco, type DadosForma, type DadosSessao, type DadosSub, type DadosTerminal } from './nos'
+import { Acoes, FONTES, caminhoDoTraco, tiposDeNo, type AcoesCanvas, type DadosBloco, type DadosForma, type DadosSessao, type DadosSub, type DadosTerminal } from './nos'
 import { COR, LEGENDA, ROTULO_TIPO, ST, corDoTerminal, iconeDoTerminal, nomeDoTerminal } from './cores'
 import { COR_WIDGET, ICONE_WIDGET, NOME_WIDGET, NoWidget, TAM_WIDGET, type DadosNoWidget, type ItemValidacao } from './widgets'
 
@@ -139,7 +141,13 @@ function prenderSubagentes(ns: Node[]): Node[] {
 const lerLocal = (k: string, padrao: string) => { try { return localStorage.getItem(k) ?? padrao } catch { return padrao } }
 const gravarLocal = (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* sem armazenamento */ } }
 
-type NovoTerminal = { tipo: TipoTerminal; cwd: string; titulo?: string; prompt?: string; modo?: string; pai?: string; paiSessao?: string }
+type NovoTerminal = {
+  tipo: TipoTerminal; cwd: string; titulo?: string; prompt?: string; modo?: string; pai?: string; paiSessao?: string
+  // sessão colada de outra Colmeia: o agente começa lendo o handoff
+  handoff?: string; pastaReserva?: string; checklists?: { id: string; titulo: string }[]
+  // nome da sessão salva no PuTTY (tipo putty)
+  putty?: string
+}
 
 // ---------- formulários da barra ----------
 
@@ -174,7 +182,7 @@ function FormTerminal({ pastas, pastaPadrao, aoCriar }: { pastas: string[]; past
           <div className="grid gap-1"><Label className="text-xs">Tipo</Label>
             <Select value={tipo} onValueChange={(v) => setTipo(v as TipoTerminal)}>
               <SelectTrigger size="sm" className="h-8 w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>{(Object.keys(ROTULO_TIPO) as TipoTerminal[]).map((k) => <SelectItem key={k} value={k}>{ROTULO_TIPO[k]}</SelectItem>)}</SelectContent>
+              <SelectContent>{(Object.keys(ROTULO_TIPO) as TipoTerminal[]).filter((k) => k !== 'putty').map((k) => <SelectItem key={k} value={k}>{ROTULO_TIPO[k]}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           {tipo === 'claude' && (
@@ -225,38 +233,71 @@ function FormLider({ pastas, pastaPadrao, aberto, setAberto }: { pastas: string[
   )
 }
 
-function Contexto({ handoff }: { handoff: EstadoCanvas['handoff'] }) {
-  const [limite, setLimite] = useState(String(Math.round(handoff.limite / 1000)))
-  useEffect(() => setLimite(String(Math.round(handoff.limite / 1000))), [handoff.limite])
-  const gravar = (h: Partial<EstadoCanvas['handoff']>) => void enviar('PUT', '/api/canvas', { handoff: { ...handoff, ...h } }).catch(() => {})
-  return (
-    <Popover>
-      <PopoverTrigger asChild>
-        <Button size="sm" variant="ghost" className="h-8 gap-1 rounded-lg px-2 text-[11px] text-muted-foreground" title="Passagem automática de contexto">
-          <Gauge className="size-3.5" />{handoff.ligado ? `${Math.round(handoff.limite / 1000)} mil` : 'desligada'}
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent side="top" sideOffset={14} className="grid w-72 gap-3">
-        <div className="grid gap-1">
-          <p className="text-sm font-medium">Passagem automática de contexto</p>
-          <p className="text-xs text-muted-foreground">Quando um Claude do canvas passa do limite e para, ele escreve um resumo .md e continua num chat novo, no mesmo nó. Vale para o líder e para os trabalhadores.</p>
-        </div>
-        <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={handoff.ligado} onChange={(e) => gravar({ ligado: e.target.checked })} />Ligada</label>
-        <div className="grid gap-1"><Label className="text-xs">Limite (mil tokens)</Label>
-          <Input type="number" min={50} max={950} step={50} value={limite} onChange={(e) => setLimite(e.target.value)} onBlur={() => gravar({ limite: Number(limite) * 1000 })} className="h-8 text-xs" />
-        </div>
-      </PopoverContent>
-    </Popover>
-  )
-}
-
 // ---------- camada de desenho (frame, retângulo, texto, lápis) ----------
 
 type Caixa = { x: number; y: number; w: number; h: number }
 
+// ---------- ajustes do pincel e do texto ----------
+
+type Estilo = { espessura: number; opacidade: number; fonte: string; tamanho: number; negrito: boolean; italico: boolean; alinhar: 'left' | 'center' | 'right' }
+const ESTILO_PADRAO: Estilo = { espessura: 3, opacidade: 100, fonte: 'sans', tamanho: 18, negrito: false, italico: false, alinhar: 'left' }
+const ESPESSURAS = [1, 3, 6, 12, 24]
+const OPACIDADES = [100, 75, 50, 25]
+const TAMANHOS = [12, 14, 18, 24, 32, 48, 56, 72, 96]
+const ILHA = 'rounded-2xl border border-border/60 bg-card/95 p-1.5 shadow-xl backdrop-blur dark:border-white/15 dark:bg-[oklch(0.235_0.008_275/0.95)]'
+const ALINHAMENTOS = [['left', 'À esquerda', AlignLeft], ['center', 'No centro', AlignCenter], ['right', 'À direita', AlignRight]] as const
+
+/** Barra em cima da ilha: vale para o que você criar e para o que estiver selecionado ou sendo digitado. */
+function Ajustes({ pincel, texto, aoMudar }: {
+  pincel?: Pick<Estilo, 'espessura' | 'opacidade'>; texto?: Omit<Estilo, 'espessura' | 'opacidade'>; aoMudar: (m: Partial<Estilo>) => void
+}) {
+  const botao = (ativo: boolean) => cn('flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 text-xs transition-colors hover:bg-accent disabled:opacity-40',
+    ativo && 'bg-primary text-primary-foreground hover:bg-primary/90')
+  const separador = <span className="mx-1 h-5 w-px bg-border" />
+  const rotulo = (r: string) => <span className="px-1.5 text-[11px] font-medium text-muted-foreground">{r}</span>
+  const t = texto?.tamanho ?? 18
+  const maior = TAMANHOS.find((x) => x > t)
+  const menor = [...TAMANHOS].reverse().find((x) => x < t)
+  return (
+    // sem o mousedown padrão o texto que está sendo digitado não perde o foco ao mexer aqui
+    <div onMouseDown={(e) => e.preventDefault()} className={cn(ILHA, 'flex flex-wrap items-center justify-center gap-0.5')}>
+      {pincel && <>
+        {rotulo('Pincel')}
+        {ESPESSURAS.map((e) => (
+          <button key={e} type="button" title={`Espessura ${e}`} aria-pressed={pincel.espessura === e} className={botao(pincel.espessura === e)} onClick={() => aoMudar({ espessura: e })}>
+            <span className="rounded-full bg-current" style={{ width: Math.min(e, 14) + 2, height: Math.min(e, 14) + 2 }} />
+          </button>
+        ))}
+        {separador}
+        {OPACIDADES.map((o) => (
+          <button key={o} type="button" title={`Opacidade ${o}%`} aria-pressed={pincel.opacidade === o} className={botao(pincel.opacidade === o)} onClick={() => aoMudar({ opacidade: o })}>{o}%</button>
+        ))}
+      </>}
+      {pincel && texto && separador}
+      {texto && <>
+        {rotulo('Texto')}
+        {FONTES.map((f) => (
+          <button key={f.id} type="button" title={`Fonte ${f.nome}`} aria-pressed={texto.fonte === f.id} className={botao(texto.fonte === f.id)} style={{ fontFamily: f.css }} onClick={() => aoMudar({ fonte: f.id })}>{f.nome}</button>
+        ))}
+        {separador}
+        <button type="button" title="Diminuir a letra" aria-label="Diminuir a letra" disabled={!menor} className={botao(false)} onClick={() => menor && aoMudar({ tamanho: menor })}><Minus className="size-3.5" /></button>
+        <span className="w-7 text-center text-xs tabular-nums" title="Tamanho da letra">{t}</span>
+        <button type="button" title="Aumentar a letra" aria-label="Aumentar a letra" disabled={!maior} className={botao(false)} onClick={() => maior && aoMudar({ tamanho: maior })}><Plus className="size-3.5" /></button>
+        {separador}
+        <button type="button" title="Negrito" aria-label="Negrito" aria-pressed={texto.negrito} className={botao(texto.negrito)} onClick={() => aoMudar({ negrito: !texto.negrito })}><Bold className="size-3.5" /></button>
+        <button type="button" title="Itálico" aria-label="Itálico" aria-pressed={texto.italico} className={botao(texto.italico)} onClick={() => aoMudar({ italico: !texto.italico })}><Italic className="size-3.5" /></button>
+        {separador}
+        {ALINHAMENTOS.map(([a, r, Icone]) => (
+          <button key={a} type="button" title={r} aria-label={r} aria-pressed={texto.alinhar === a} className={botao(texto.alinhar === a)} onClick={() => aoMudar({ alinhar: a })}><Icone className="size-3.5" /></button>
+        ))}
+      </>}
+    </div>
+  )
+}
+
 /** Por cima do quadro enquanto uma ferramenta de desenho está ativa. A roda continua andando e dando zoom. */
-function Desenhar({ ferramenta, cor, aoCriar }: {
-  ferramenta: Exclude<Ferramenta, 'mover'>; cor: string
+function Desenhar({ ferramenta, cor, espessura, opacidade, aoCriar }: {
+  ferramenta: Exclude<Ferramenta, 'mover'>; cor: string; espessura: number; opacidade: number
   aoCriar: (tipo: TipoForma, caixa: Caixa, dados?: Partial<Forma>) => void
 }) {
   const { screenToFlowPosition, getViewport, setViewport } = useReactFlow()
@@ -338,7 +379,7 @@ function Desenhar({ ferramenta, cor, aoCriar }: {
       const y = Math.min(...ys)
       const w = Math.max(Math.max(...xs) - x, 1)
       const h = Math.max(Math.max(...ys) - y, 1)
-      aoCriar('desenho', { x, y, w, h }, { cor, espessura: 3, pontos: pts.map(([px, py]) => [(px - x) / w, (py - y) / h]) })
+      aoCriar('desenho', { x, y, w, h }, { cor, espessura, opacidade, pontos: pts.map(([px, py]) => [(px - x) / w, (py - y) / h]) })
       return
     }
     const base = TAM[ferramenta === 'texto' ? 'texto' : ferramenta]
@@ -362,7 +403,7 @@ function Desenhar({ ferramenta, cor, aoCriar }: {
       {tela && ferramenta === 'lapis' && (
         <svg className="pointer-events-none absolute inset-0 h-full w-full">
           <path d={caminhoDoTraco(tela.traco.map(([x, y]) => { const q = naTela({ x, y }); return [q.x, q.y] as [number, number] }), 1)}
-            fill="none" stroke={cor} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+            fill="none" stroke={cor} strokeWidth={espessura * zoom} strokeOpacity={opacidade / 100} strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       )}
     </div>
@@ -384,8 +425,14 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
   const perguntar = (p: Omit<Pergunta, 'responder'>) =>
     new Promise<boolean>((ok) => setPergunta({ ...p, responder: (sim) => { setPergunta(null); ok(sim) } }))
   const [liderAberto, setLiderAberto] = useState(false)
+  const [handoff, setHandoff] = useState<AlvoHandoff | null>(null)
+  // pílula curta no topo do canvas (Tab entre agentes, copiar e colar)
+  const [aviso, setAviso] = useState<string | null>(null)
+  const timerAviso = useRef(0)
+  const avisar = (texto: string, ms = 1800) => { setAviso(texto); clearTimeout(timerAviso.current); timerAviso.current = window.setTimeout(() => setAviso(null), ms) }
   const [ferramenta, setFerramenta] = useState<Ferramenta>('mover')
   const [cor, setCor] = useState(() => lerLocal('canvas-cor', CORES[0]))
+  const [estilo, setEstilo] = useState<Estilo>(() => { try { return { ...ESTILO_PADRAO, ...JSON.parse(lerLocal('canvas-estilo', '{}')) } } catch { return ESTILO_PADRAO } })
   // formas recém-criadas: aparecem na hora, antes de o servidor mandar o canvas de volta
   const [extras, setExtras] = useState<Forma[]>([])
   const { fitView, screenToFlowPosition, setCenter, getViewport, setViewport } = useReactFlow()
@@ -441,6 +488,10 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
   const fora = useMemo(() => (mostrarFora ? visiveis.filter((s) => s.papel === 'principal' && s.status !== 'fechada' && !terminalDaSessao.has(s.id) && !donoDaSessao.has(s.id)) : []), [visiveis, terminalDaSessao, donoDaSessao, mostrarFora])
   const pastas = useMemo(() => [...new Set([...canvas.terminais.map((t) => t.cwd), ...sessoes.map((s) => s.pasta).filter((p): p is string => !!p)])], [canvas.terminais, sessoes])
   const pastaPadrao = lerLocal('canvas-pasta', pastas[0] || '')
+  // sessões salvas no PuTTY deste PC: lidas ao abrir o canvas e a cada botão direito no fundo (vale para a próxima vez)
+  const [sessoesPutty, setSessoesPutty] = useState<string[]>([])
+  const lerPutty = () => void fetch(api('/api/putty')).then((r) => r.json()).then((j: { sessoes?: string[] }) => setSessoesPutty(j.sessoes || [])).catch(() => {})
+  useEffect(lerPutty, [])
 
   // nó de origem de cada sessão: o terminal dela no canvas ou o nó da sessão de fora
   const noDaSessao = useCallback((id: string) => {
@@ -709,7 +760,9 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
     const p = 'changedTouches' in e ? e.changedTouches[0] : e
     const alvo = (document.elementFromPoint(p.clientX, p.clientY) as HTMLElement | null)?.closest<HTMLElement>('.react-flow__node')
     const para = alvo?.dataset.id
-    if (para && para !== estado.fromNode.id && !para.startsWith('sub:') && !para.startsWith('f:')) ligarNos(estado.fromNode.id, para)
+    // das formas, só a imagem recebe ligação pelo corpo (o agente ligado a vê pelo MCP)
+    const forma = para?.startsWith('f:') && !alvo?.classList.contains('react-flow__node-imagem')
+    if (para && para !== estado.fromNode.id && !para.startsWith('sub:') && !forma) ligarNos(estado.fromNode.id, para)
   }, [])
   const aoApagarArestas = useCallback((es: Edge[]) => { for (const e of es) cortar(e.data as DadosAresta, e.source, e.target) }, [])
 
@@ -782,6 +835,59 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
     if (tipo === 'texto' && !dados.texto) setEditando(`f:${f.id}`)
     return f
   }
+  // texto novo já vem com a fonte e o tamanho da barra de ajustes, numa caixa que cabe a letra
+  const textoNovo = (caixa: Caixa, dados: Partial<Forma> = {}) => void criarForma('texto',
+    { ...caixa, w: Math.max(caixa.w, estilo.tamanho * 8), h: Math.max(caixa.h, Math.round(estilo.tamanho * 1.3 + 8)) },
+    { fonte: estilo.fonte, tamanho: estilo.tamanho, negrito: estilo.negrito, italico: estilo.italico, alinhar: estilo.alinhar, ...dados }).catch(() => {})
+  // o que a barra de ajustes mexe: as formas do tipo que estão selecionadas ou o texto sendo digitado
+  const alvos = (tipo: TipoForma) => nos.filter((n) => n.id.startsWith('f:') && (n.data as DadosForma).f.tipo === tipo && (n.selected || n.id === editando))
+  const ajustar = (m: Partial<Estilo>) => {
+    setEstilo((e) => { const novo = { ...e, ...m }; gravarLocal('canvas-estilo', JSON.stringify(novo)); return novo })
+    for (const n of alvos('espessura' in m || 'opacidade' in m ? 'desenho' : 'texto')) {
+      const f = (n.data as DadosForma).f
+      void enviar('PATCH', `/api/formas/${f.id}`, m).catch(() => {})
+      // letra maior não pode ficar cortada: a caixa cresce para caber as linhas
+      const h = m.tamanho ? Math.round(m.tamanho * 1.3 * Math.max(1, f.texto.split('\n').length) + 8) : 0
+      if (h > ((n.height as number) || 0)) {
+        setNos((ns) => ns.map((x) => (x.id === n.id ? { ...x, height: h } : x)))
+        salvar({ [n.id]: { x: n.position.x, y: n.position.y, w: n.width as number, h } })
+      }
+    }
+  }
+  // a barra mostra o valor da forma escolhida; sem forma, o que vale para a próxima (só com a ferramenta ligada)
+  const desenhoAlvo = (alvos('desenho')[0]?.data as DadosForma | undefined)?.f
+  const textoAlvo = (alvos('texto')[0]?.data as DadosForma | undefined)?.f
+  const pincel = desenhoAlvo ? { espessura: desenhoAlvo.espessura || 3, opacidade: desenhoAlvo.opacidade ?? 100 } : ferramenta === 'lapis' ? estilo : undefined
+  const textoAjuste = textoAlvo
+    ? { fonte: textoAlvo.fonte || 'sans', tamanho: textoAlvo.tamanho || 18, negrito: !!textoAlvo.negrito, italico: !!textoAlvo.italico, alinhar: textoAlvo.alinhar || 'left' }
+    : ferramenta === 'texto' ? estilo : undefined
+  // ---------- copiar e colar entre Colmeias (como no n8n) ----------
+
+  /** Nota, checklist, forma ou widget como item da cópia, com a posição e o tamanho do nó. Terminal e sessão ficam fora. */
+  const itemDoNo = (n: Node): ItemArea | null => {
+    const caixa = { x: n.position.x, y: n.position.y, w: (n.width as number) || n.measured?.width || 300, h: (n.height as number) || n.measured?.height || 200 }
+    if (n.id.startsWith('b:')) {
+      const b = canvasRef.current.blocos.find((x) => `b:${x.id}` === n.id)
+      return b ? { tipo: 'bloco', bloco: { tipo: b.tipo, titulo: b.titulo, texto: b.texto, itens: b.itens, abas: b.abas, cor: b.cor }, ...caixa } : null
+    }
+    if (n.id.startsWith('f:')) {
+      const { id: _, criadoEm: __, ...forma } = (n.data as DadosForma).f
+      return { tipo: 'forma', forma, ...caixa }
+    }
+    if (n.id.startsWith('w:')) {
+      const w = (n.data as DadosNoWidget).w
+      // cronômetro colado começa zerado
+      return { tipo: 'widget', widget: { tipo: w.tipo, titulo: w.titulo, config: w.tipo === 'cronometro' ? { ...w.config, inicio: null, acumulado: 0 } : w.config }, ...caixa }
+    }
+    return null
+  }
+  // a sessão leva junto as notas, checklists e formas ligadas ao nó dela
+  const alvoDe = (n: Node, sessao: string, agente: 'claude' | 'codex', titulo: string, pasta: string): AlvoHandoff => {
+    const outros = canvasRef.current.ligacoes.flatMap((l) => (l.de === n.id ? [l.para] : l.para === n.id ? [l.de] : [])).filter((x) => x.startsWith('b:') || x.startsWith('f:'))
+    const ligados = outros.flatMap((id) => { const m = nosRef.current.find((x) => x.id === id); const i = m ? itemDoNo(m) : null; return i ? [i] : [] })
+    return { sessao, agente, titulo, pasta, x: n.position.x, y: n.position.y, ligados }
+  }
+
   const ondeColar = () => {
     if (ultimoPonto.current) return ultimoPonto.current
     const el = document.querySelector('.react-flow')?.getBoundingClientRect()
@@ -797,6 +903,111 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
     const largura = Math.min(640, Math.max(120, Math.max(...linhas.map((l) => l.length)) * 10))
     void criarForma('texto', { x: p.x, y: p.y, w: largura, h: Math.min(800, linhas.length * 24 + 8) }, { texto, cor: 'var(--foreground)' }).catch(() => {})
   }
+  // bytes das imagens e vídeos selecionados, buscados antes do Ctrl+C: o evento de copiar não espera download.
+  // null = vídeo acima de 20 MB, que fica fora da cópia
+  const arquivos = useRef(new Map<string, string | null>())
+  const buscando = useRef(new Set<string>())
+  useEffect(() => {
+    for (const n of nos) {
+      if (!n.selected || !n.id.startsWith('f:')) continue
+      const url = (n.data as DadosForma).f.url
+      const tipo = (n.data as DadosForma).f.tipo
+      if ((tipo !== 'imagem' && tipo !== 'video') || !url || arquivos.current.has(url) || buscando.current.has(url)) continue
+      buscando.current.add(url)
+      void dataUrlDe(api(url)).then((d) => { arquivos.current.set(url, d) }).catch(() => {}).finally(() => buscando.current.delete(url))
+    }
+  }, [nos])
+
+  /** Ctrl+C com notas, checklists, formas e widgets selecionados: o JSON deles vai para a área de transferência. */
+  const copiarSelecao = (e: ClipboardEvent) => {
+    const sel = nosRef.current.filter((n) => n.selected && /^[bfw]:/.test(n.id)) // terminal e sessão ficam fora: o Ctrl+C deles é outro
+    if (!sel.length || !e.clipboardData) return
+    const itens: ItemArea[] = []
+    const indice = new Map<string, number>()
+    let fora = 0
+    for (const n of sel) {
+      let i = itemDoNo(n)
+      if (!i) continue
+      if (i.tipo === 'forma' && (i.forma.tipo === 'imagem' || i.forma.tipo === 'video') && i.forma.url) {
+        const { url, ...forma } = i.forma
+        if (!arquivos.current.has(url)) { avisar('A imagem ainda está carregando, copie de novo.'); return }
+        const arquivo = arquivos.current.get(url)
+        if (!arquivo) { fora++; continue }
+        i = { ...i, forma, arquivo }
+      }
+      indice.set(n.id, itens.length)
+      itens.push(i)
+    }
+    if (!itens.length) { if (fora) avisar('O vídeo passa de 20 MB e ficou fora da cópia.', 3000); return }
+    const ligacoes = canvasRef.current.ligacoes.flatMap((l) => (indice.has(l.de) && indice.has(l.para) ? [[indice.get(l.de)!, indice.get(l.para)!] as [number, number]] : []))
+    e.preventDefault()
+    e.clipboardData.setData('text/plain', JSON.stringify(montarArea(itens, ligacoes)))
+    avisar(`${itens.length === 1 ? '1 item copiado' : `${itens.length} itens copiados`}${fora ? ` · ${fora === 1 ? '1 vídeo grande ficou' : `${fora} vídeos grandes ficaram`} fora da cópia` : ''}`, fora ? 3000 : 1800)
+  }
+
+  /** Ctrl+V de uma cópia da Colmeia: recria os itens no ponto do mouse, com as ligações; sessão abre um agente que lê o handoff. */
+  const colarArea = async (area: Area, p: { x: number; y: number }) => {
+    const { itens, ligacoes } = area
+    const vizinhos = (k: number) => ligacoes.flatMap(([a, b]) => (a === k ? [b] : b === k ? [a] : []))
+    const fora = new Set<number>()
+    // qualquer texto copiado de qualquer lugar pode trazer este JSON, e ele abre um agente: pergunta antes
+    for (const [k, i] of itens.entries()) {
+      if (i.tipo !== 'sessao') continue
+      const linhas = i.handoff.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 3)
+      const sim = await perguntar({ titulo: 'Abrir a sessão colada?', linhas: [`${i.agente === 'codex' ? 'Codex' : 'Claude'} em ${i.pasta}`, ...linhas], botao: 'Abrir sessão', perigo: false })
+      if (!sim) fora.add(k)
+    }
+    // o que está ligado só a sessões recusadas fica de fora junto
+    for (const [k, i] of itens.entries()) {
+      const vs = vizinhos(k)
+      if (i.tipo !== 'sessao' && vs.length && vs.every((v) => fora.has(v))) fora.add(k)
+    }
+    const novos = new Map<number, string>()
+    const pos = (i: ItemArea) => ({ x: Math.round(p.x + i.x), y: Math.round(p.y + i.y) })
+    let falhas = 0
+    // falha num item não para os outros
+    for (const [k, i] of itens.entries()) {
+      if (fora.has(k) || i.tipo === 'sessao') continue
+      try {
+        if (i.tipo === 'bloco') {
+          const b = await enviar<Bloco>('POST', '/api/blocos', { ...i.bloco, posicao: { ...pos(i), w: i.w, h: i.h } })
+          registrar(passoBlocoCriado(b))
+          novos.set(k, `b:${b.id}`)
+        } else if (i.tipo === 'forma') {
+          const url = i.arquivo ? await subirImagem(await (await fetch(i.arquivo)).blob()) : i.forma.url
+          const f = await criarForma(i.forma.tipo, { ...pos(i), w: i.w, h: i.h }, { ...i.forma, url })
+          novos.set(k, `f:${f.id}`)
+        } else {
+          const w = await enviar<Widget>('POST', '/api/widgets', { tipo: i.widget.tipo })
+          await enviar('PATCH', `/api/widgets/${w.id}`, { titulo: i.widget.titulo, config: i.widget.config })
+          const caixa = { ...pos(i), ...(i.w ? { w: i.w } : {}), ...(i.h ? { h: i.h } : {}) }
+          nascerEm(`w:${w.id}`, caixa)
+          novos.set(k, `w:${w.id}`)
+        }
+      } catch { falhas++ }
+    }
+    for (const [k, i] of itens.entries()) {
+      if (fora.has(k) || i.tipo !== 'sessao') continue
+      // as checklists ligadas a ela já existem aqui: o agente começa sabendo os ids novos
+      const checklists = vizinhos(k).flatMap((v) => {
+        const x = itens[v]
+        return x.tipo === 'bloco' && x.bloco.tipo === 'checklist' && novos.has(v) ? [{ id: novos.get(v)!.slice(2), titulo: x.bloco.titulo }] : []
+      })
+      try {
+        // sem criarTerminal: a pasta de outro PC não pode virar a pasta padrão deste canvas
+        const t = await enviar<Terminal>('POST', '/api/terminais', { tipo: i.agente, cwd: i.pasta, titulo: i.titulo, handoff: i.handoff, pastaReserva: pastaPadrao, checklists } satisfies NovoTerminal)
+        nascerEm(`t:${t.id}`, pos(i))
+        novos.set(k, `t:${t.id}`)
+      } catch { falhas++ }
+    }
+    for (const [a, b] of ligacoes) {
+      const de = novos.get(a)
+      const para = novos.get(b)
+      if (de && para) await enviar('POST', '/api/ligacoes', { de, para }).catch(() => { falhas++ })
+    }
+    if (novos.size || falhas) avisar(`${novos.size === 1 ? '1 item colado' : `${novos.size} itens colados`}${falhas ? ` · ${falhas} ${falhas === 1 ? 'falhou' : 'falharam'}` : ''}`, falhas ? 4000 : 1800)
+  }
+
   const formasSelecionadas = () => nos.filter((n) => n.selected && n.id.startsWith('f:')).map((n) => (n.data as DadosForma).f)
   const escolherCor = (c: string) => {
     setCor(c)
@@ -807,8 +1018,8 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
   }
   // atalhos do Figma (V, F, R, T, P, Esc) e o Ctrl+V de imagem ou texto direto no quadro
   const seletorDeImagem = useRef<HTMLInputElement>(null)
-  const ultimas = useRef({ colocarImagem, colocarTexto })
-  ultimas.current = { colocarImagem, colocarTexto }
+  const ultimas = useRef({ colocarImagem, colocarTexto, copiarSelecao, colarArea, avisar, ondeColar })
+  ultimas.current = { colocarImagem, colocarTexto, copiarSelecao, colarArea, avisar, ondeColar }
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || digitando()) return
@@ -818,15 +1029,25 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
       else if (e.key.toUpperCase() === 'I') { e.preventDefault(); seletorDeImagem.current?.click() }
     }
     const colar = (e: ClipboardEvent) => {
-      if (digitando() || !e.clipboardData) return
+      if (e.defaultPrevented || digitando() || !e.clipboardData) return
+      // cópia de uma Colmeia (Ctrl+C ou Gerar handoff) antes da imagem e do texto comum
+      const texto = e.clipboardData.getData('text/plain')
+      const area = texto.trimStart().startsWith('{') ? lerArea(texto) : null
+      if (area === 'nova') { e.preventDefault(); ultimas.current.avisar('Essa cópia veio de uma Colmeia mais nova. Atualize esta para colar.', 4000); return }
+      if (area) { e.preventDefault(); void ultimas.current.colarArea(area, ultimas.current.ondeColar()); return }
       const img = [...e.clipboardData.items].find((i) => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile()
       if (img) { e.preventDefault(); void ultimas.current.colocarImagem(img).catch(() => {}); return }
-      const texto = e.clipboardData.getData('text/plain')
       if (texto.trim()) { e.preventDefault(); ultimas.current.colocarTexto(texto) }
+    }
+    // texto selecionado na página continua sendo copiado como texto; a janela do handoff copia antes (defaultPrevented)
+    const copiar = (e: ClipboardEvent) => {
+      if (e.defaultPrevented || digitando() || String(window.getSelection() ?? '').trim()) return
+      ultimas.current.copiarSelecao(e)
     }
     window.addEventListener('keydown', tecla)
     window.addEventListener('paste', colar)
-    return () => { window.removeEventListener('keydown', tecla); window.removeEventListener('paste', colar) }
+    window.addEventListener('copy', copiar)
+    return () => { window.removeEventListener('keydown', tecla); window.removeEventListener('paste', colar); window.removeEventListener('copy', copiar) }
   }, [])
   const soltarArquivos = (e: EventoArraste) => {
     const arqs = [...e.dataTransfer.files].filter((f) => f.type.startsWith('image/') || f.type === 'video/mp4' || f.type === 'video/webm')
@@ -848,6 +1069,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
   const tituloNovo = () => (pastaPadrao ? `Novo aqui · ${pastaPadrao.split(/[\\/]/).pop()}` : 'Novo aqui')
   const menuDoFundo = (e: EventoMouse | globalThis.MouseEvent) => {
     e.preventDefault()
+    lerPutty()
     setMenu({ x: e.clientX, y: e.clientY, titulo: tituloNovo(), itens: itensDoFundo(screenToFlowPosition({ x: e.clientX, y: e.clientY })) })
   }
   // opções padrão do canvas (criar no ponto p): no fundo e também dentro de frames e retângulos
@@ -859,6 +1081,9 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
         item('Codex', LogoCodex, COR.codex, () => void criarTerminal({ tipo: 'codex', cwd }, p).catch(() => {})),
         item('PowerShell', IconeTerminal, COR.shell, () => void criarTerminal({ tipo: 'shell', cwd }, p).catch(() => {})),
         item('Janela do Git', GitBranch, COR.git, () => void criarTerminal({ tipo: 'git', cwd, titulo: 'Git' }, p).catch(() => {})),
+        { rotulo: 'PuTTY', Icone: Server, cor: COR.putty, sub: sessoesPutty.length
+          ? sessoesPutty.map((nome) => item(nome, Server, COR.putty, () => void criarTerminal({ tipo: 'putty', cwd, putty: nome, titulo: `PuTTY · ${nome}` }, p).catch(() => {})))
+          : [{ rotulo: 'Nenhuma sessão salva no PuTTY' }] },
         'separador',
         item('Nota', StickyNote, COR.nota, () => void criarBloco('nota', p).catch(() => {})),
         item('Checklist', ListChecks, COR.checklist, () => void criarBloco('checklist', p).catch(() => {})),
@@ -866,7 +1091,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
         'separador',
         item('Frame', IconeFrame, cor, () => void criarForma('frame', { ...p, ...TAM.frame }, { cor }).catch(() => {})),
         item('Retângulo', Square, cor, () => void criarForma('retangulo', { ...p, ...TAM.retangulo }, { cor }).catch(() => {})),
-        item('Texto', Type, cor, () => void criarForma('texto', { ...p, ...TAM.texto }, { cor: cor === CORES[0] ? 'var(--foreground)' : cor }).catch(() => {})),
+        item('Texto', Type, cor, () => textoNovo({ ...p, ...TAM.texto }, { cor: cor === CORES[0] ? 'var(--foreground)' : cor })),
         item('Imagem do computador…', ImagePlus, cor, () => { ultimoPonto.current = p; seletorDeImagem.current?.click() }),
         'separador',
         { rotulo: 'Widgets', Icone: LayoutGrid, sub: (Object.keys(NOME_WIDGET) as TipoWidget[]).map((tipo) => item(NOME_WIDGET[tipo], ICONE_WIDGET[tipo], COR_WIDGET[tipo], () => void criarWidget(tipo, p).catch(() => {}))) },
@@ -895,6 +1120,8 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
         ...(t.vivo
           ? [{ rotulo: agente ? 'Interromper (Esc)' : 'Interromper (Ctrl+C)', Icone: CircleStop, acao: () => tecla(t.id, agente ? '\x1b' : '\x03') } as ItemMenu]
           : [{ rotulo: t.tipo === 'claude' && t.sessao ? 'Retomar a conversa' : 'Abrir de novo', Icone: RotateCcw, acao: () => void enviar('POST', `/api/terminais/${t.id}/reabrir`).catch(() => {}) } as ItemMenu]),
+        // sem conversa ainda não há o que passar adiante
+        ...(agente && t.sessao ? [{ rotulo: 'Gerar handoff', Icone: ClipboardCopy, acao: () => setHandoff(alvoDe(n, t.sessao!, t.tipo as 'claude' | 'codex', titulo, t.cwd)) } as ItemMenu] : []),
         'separador',
         { rotulo: 'Nota ligada', Icone: StickyNote, cor: COR.nota, acao: () => void criarBloco('nota', undefined, n.id).catch(() => {}) },
         { rotulo: 'Checklist ligada', Icone: ListChecks, cor: COR.checklist, acao: () => void criarBloco('checklist', undefined, n.id).catch(() => {}) },
@@ -910,6 +1137,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
       itens = [
         { rotulo: 'Ver detalhes', Icone: Maximize2, acao: () => aoAbrir(s.id) },
         ...(s.agente === 'claude' ? [{ rotulo: 'Migrar para o canvas (fecha a de fora)', Icone: IconeTerminal, cor: COR.claude, acao: () => void migrarRef.current(s.id).catch(() => {}) } as ItemMenu] : []),
+        { rotulo: 'Gerar handoff', Icone: ClipboardCopy, acao: () => setHandoff(alvoDe(n, s.id, s.agente, titulo, s.pasta || pastaPadrao)) },
         { rotulo: 'Trabalhador Claude ligado', Icone: LogoClaude, cor: COR.trabalhador, acao: () => void criarTerminal({ tipo: 'claude', cwd: s.pasta || pastaPadrao, paiSessao: s.id }, perto).catch(() => {}) },
         { rotulo: 'Janela do Git desta pasta', Icone: GitBranch, cor: COR.git, acao: () => void criarTerminal({ tipo: 'git', cwd: s.pasta || pastaPadrao, titulo: 'Git' }, perto).catch(() => {}) },
         { rotulo: 'Nota ligada', Icone: StickyNote, cor: COR.nota, acao: () => void criarBloco('nota', undefined, n.id).catch(() => {}) },
@@ -1011,14 +1239,11 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
   // Tab vai ao próximo agente (Shift+Tab, ao anterior); segurando Tab, as setas andam só entre os que estão trabalhando.
   // Com um terminal selecionado ou com foco, ou num campo, o Tab continua sendo dele.
   const ultimoAgente = useRef<string | null>(null)
-  const [aviso, setAviso] = useState<string | null>(null)
   const irAteRef = useRef(irAte)
   irAteRef.current = irAte
   useEffect(() => {
     let segurando = false
     let usouSeta = false
-    let timer = 0
-    const avisar = (texto: string) => { setAviso(texto); clearTimeout(timer); timer = window.setTimeout(() => setAviso(null), 1800) }
     const andar = (passo: number, soTrabalhando: boolean) => {
       const lista = agentesDoCanvas(nosRef.current).filter((n) => !soTrabalhando || (n.data as DadosTerminal).t.status === 'trabalhando')
       if (!lista.length) { avisar(soTrabalhando ? 'Nenhum agente trabalhando agora' : 'Nenhum agente no canvas'); return }
@@ -1059,7 +1284,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
       window.removeEventListener('keydown', desce, true)
       window.removeEventListener('keyup', sobe, true)
       window.removeEventListener('blur', solta)
-      clearTimeout(timer)
+      clearTimeout(timerAviso.current)
     }
   }, [])
 
@@ -1380,8 +1605,12 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
         deleteKeyCode={['Delete', 'Backspace']} proOptions={{ hideAttribution: true }} defaultEdgeOptions={{ type: 'default' }} connectionLineStyle={{ strokeWidth: 2 }}
       >
         {ferramenta !== 'mover' && (
-          <Desenhar ferramenta={ferramenta} cor={cor}
-            aoCriar={(tipo, caixa, dados) => { void criarForma(tipo, caixa, dados).catch(() => {}); if (tipo !== 'desenho') setFerramenta('mover') }} />
+          <Desenhar ferramenta={ferramenta} cor={cor} espessura={estilo.espessura} opacidade={estilo.opacidade}
+            aoCriar={(tipo, caixa, dados) => {
+              if (tipo === 'texto') textoNovo(caixa, dados)
+              else void criarForma(tipo, caixa, dados).catch(() => {})
+              if (tipo !== 'desenho') setFerramenta('mover')
+            }} />
         )}
         <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} />
         <Controls showInteractive={false} position="bottom-left" />
@@ -1394,7 +1623,9 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
           return COR[n.type as keyof typeof COR] || COR.sessao
         }} />
         {/* ilha embaixo, como no Figma: ferramentas de desenho, cor e o que abre no canvas */}
-        <Panel position="bottom-center" className="!mb-4 flex max-w-[calc(100%-2rem)] flex-wrap items-center justify-center gap-0.5 rounded-2xl border border-border/60 bg-card/95 p-1.5 shadow-xl backdrop-blur dark:border-white/15 dark:bg-[oklch(0.235_0.008_275/0.95)]">
+        <Panel position="bottom-center" className="!mb-4 flex max-w-[calc(100%-2rem)] flex-col items-center gap-2">
+          {(pincel || textoAjuste) && <Ajustes pincel={pincel} texto={textoAjuste} aoMudar={ajustar} />}
+          <div className={cn(ILHA, 'flex flex-wrap items-center justify-center gap-0.5')}>
           {FERRAMENTAS.map(({ id, rotulo, tecla, Icone }) => (
             <Button key={id} size="icon" variant="ghost" title={`${rotulo} (${tecla})`} aria-pressed={ferramenta === id} onClick={() => setFerramenta(id)}
               className={cn('size-8 rounded-lg', ferramenta === id && 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground')}>
@@ -1428,12 +1659,12 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
             <LayoutDashboard className="size-4" />Organizar
           </Button>
           <IrAteAgente nos={nos} aoIr={(id) => { ultimoAgente.current = id; irAte(id) }} />
-          <Contexto handoff={canvas.handoff} />
           <Button size="icon" variant="ghost" className="size-8 rounded-lg text-muted-foreground" onClick={alternarFora} title={mostrarFora ? 'Esconder as sessões abertas fora do canvas' : 'Mostrar as sessões abertas fora do canvas (só leitura)'}>
             {mostrarFora ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
           </Button>
           <input ref={seletorDeImagem} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden
             onChange={(e) => { const p = ondeColar(); [...(e.target.files ?? [])].forEach((arq, i) => void colocarImagem(arq, { x: p.x + i * 40, y: p.y + i * 40 }).catch(() => {})); e.target.value = '' }} />
+          </div>
         </Panel>
         {aviso && <Panel position="top-center" className="!mt-3 rounded-lg border border-border bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-lg">{aviso}</Panel>}
         <Panel position="top-right">
@@ -1456,6 +1687,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
       </ReactFlow>
       {menu && <MenuContexto menu={menu} aoFechar={fecharMenu} />}
       {pergunta && <Confirmar pergunta={pergunta} />}
+      {handoff && <JanelaHandoff alvo={handoff} aoFechar={() => setHandoff(null)} />}
       <Sheet open={!!tAmpliado} onOpenChange={(v) => !v && setAmpliado(null)}>
         <SheetContent side="right" className="w-[94vw] gap-0 p-0 data-[side=right]:sm:max-w-[min(1400px,94vw)]">
           <SheetHeader className="border-b border-border/60 px-4 py-3">

@@ -51,6 +51,7 @@ function novaSessao(id, agente) {
     respostas: 0, erros: 0, mtime: 0, _uso: new Map(),
     contexto: 0, janela: 0, tarefas: new Map(), _criando: new Map(),
     custo: 0, custoPorModelo: {}, semPreco: 0,
+    pedidos: [], ultimaResposta: null, commits: [], _commit: new Map(),
   }
 }
 
@@ -175,12 +176,49 @@ async function atualizarCotacao() {
   } catch { /* sem rede: fica a última cotação salva */ }
 }
 
+// Resumo da sessão (o que foi pedido, a última resposta e os commits): fica fora dos 150 eventos para não sumir numa noite longa
+const MAX_PEDIDOS = 50
+// git no começo de um comando (após ; && | ( ou quebra de linha), com -C/-c antes do commit
+// shortcut: "echo x; git commit" dentro de aspas ainda conta; trocar por leitura do git log se aparecer commit falso
+const ehCommit = (cmd) => /(?:^|[;&|({\n]\s*)git\s+(?:-[Cc]\s+(?:"[^"]*"|'[^']*'|\S+)\s+)*commit\b/.test(cmd || '')
+
+function resposta(s, t, texto) { s.ultimaResposta = { t, texto: String(texto).trim().slice(0, 10000) } }
+
+// mensagem pelo próprio comando: os agentes daqui usam "git commit -q", que não imprime nada
+function msgDoComando(cmd) {
+  const m = /\bcommit\b[^\n]*?\s-m\s*(?:"((?:\\.|[^"\\])*)"|'([^']*)')/.exec(cmd)
+  const v = m && (m[1] ?? m[2])
+  if (v && !v.startsWith('$(')) return v.replace(/\\(.)/g, '$1').split('\n')[0].trim()
+  const h = /\bcommit\b[\s\S]*?<<-?\s*['"]?\w+['"]?[^\n]*\n\s*([^\n]+)/.exec(cmd) || // -F - <<'EOF' ou -m "$(cat <<'EOF'
+    /@['"]\s*\n\s*([^\n]+)/.exec(cmd) // PowerShell: $msg = @' … '@; git commit -m $msg
+  if (h) return h[1].trim()
+  if (/--amend/.test(cmd)) return 'ajuste no commit anterior (--amend)'
+  return /--fixup/.test(cmd) ? 'correção de um commit anterior (--fixup)' : null
+}
+
+// saída do git commit: "[main 1a2b3c4] mensagem" (ou "[main (root-commit) …]", "[detached HEAD …]"); sem ela, a mensagem vem do comando
+function commits(s, t, saida, cmd, falhou) {
+  const txt = String(saida || '')
+  let achou = false
+  for (const [, branch, hash, msg] of txt.matchAll(/^\[([^\]]+?)(?: \(root-commit\))? ([0-9a-f]{7,40})\] (.+)$/gm)) {
+    achou = true
+    if (!s.commits.some((c) => c.hash === hash)) s.commits.push({ t, hash, branch, msg: msg.trim() })
+  }
+  if (!achou && !falhou && !/nothing to commit|nada a submeter/i.test(txt)) s.commits.push({ t, hash: null, branch: null, msg: msgDoComando(cmd) || 'commit' })
+}
+
 function pedido(s, t, texto) {
   if (!texto) return
   const cmd = /<command-name>\s*([^<]+)<\/command-name>/.exec(texto)
   let limpo = cmd ? cmd[1].trim() : texto
-  if (!cmd && /^\s*</.test(limpo)) return // lembretes e saídas internas
+  if (!cmd && /^\s*(<|# AGENTS\.md instructions)/.test(limpo)) return // lembretes, saídas internas e o AGENTS.md que o Codex injeta
   if (/^\[Request interrupted/.test(limpo)) return evento(s, t, 'aviso', 'interrompido pelo usuário')
+  const inteiro = String(limpo).trim().slice(0, 2000)
+  // o Codex grava o mesmo pedido duas vezes (user_message e response_item)
+  if (s.pedidos.at(-1)?.texto !== inteiro) {
+    s.pedidos.push({ t, texto: inteiro })
+    if (s.pedidos.length > MAX_PEDIDOS) s.pedidos.splice(1, 1) // o primeiro pedido fica
+  }
   limpo = curto(limpo, 220)
   s.ultimoPedido = limpo
   evento(s, t, 'pedido', limpo)
@@ -321,8 +359,9 @@ function linhaClaude(s, o) {
       }
       for (const b of m.content || []) {
         if (b.type === 'tool_use') ferramenta(s, t, b.name, b.input)
-        else if (b.type === 'text' && b.text?.trim()) evento(s, t, 'resposta', b.text)
+        else if (b.type === 'text' && b.text?.trim()) { evento(s, t, 'resposta', b.text); resposta(s, t, b.text) }
         if (b.type === 'tool_use') checklistClaude(s, t, b)
+        if (b.type === 'tool_use' && ehCommit(b.input?.command)) s._commit.set(b.id, b.input.command)
       }
       break
     }
@@ -336,6 +375,8 @@ function linhaClaude(s, o) {
           else if (b.type === 'tool_result') {
             const txt = typeof b.content === 'string' ? b.content : (b.content || []).map((x) => x.text || '').join(' ')
             if (b.is_error) evento(s, t, 'erro', txt || 'ferramenta falhou')
+            const cmdCommit = s._commit.get(b.tool_use_id)
+            if (cmdCommit) { s._commit.delete(b.tool_use_id); commits(s, t, txt, cmdCommit, b.is_error) }
             const criando = s._criando.get(b.tool_use_id)
             if (criando) {
               s._criando.delete(b.tool_use_id)
@@ -515,6 +556,7 @@ function linhaCodex(st, o) {
       case 'task_complete':
         s.ciclo = 'fim'
         evento(s, t, 'fim', p.last_agent_message || 'tarefa concluída')
+        if (p.last_agent_message) resposta(s, t, p.last_agent_message)
         break
       case 'turn_aborted': s.ciclo = 'fim'; evento(s, t, 'aviso', 'tarefa interrompida'); break
       case 'user_message': pedido(s, t, p.message); break
@@ -530,13 +572,25 @@ function linhaCodex(st, o) {
       if (p.role === 'user') pedido(s, t, textoDe(p.content))
       else if (p.role === 'assistant') {
         const tx = textoDe(p.content)
-        if (tx.trim()) evento(s, t, 'resposta', tx)
+        if (tx.trim()) { evento(s, t, 'resposta', tx); resposta(s, t, tx) }
       }
       break
+    case 'function_call_output':
+    case 'custom_tool_call_output': {
+      const cmdCommit = s._commit.get(p.call_id)
+      if (!cmdCommit) break
+      s._commit.delete(p.call_id)
+      let out = textoDe(p.output)
+      try { out = JSON.parse(out).output ?? out } catch { /* saída em texto puro */ }
+      commits(s, t, out, cmdCommit, /Process exited with code [1-9]/.test(out))
+      break
+    }
     case 'function_call': {
       if (p.name === 'wait') break
       let args = {}
       try { args = JSON.parse(p.arguments || '{}') } catch { /* argumento cifrado */ }
+      const c = [args.cmd, args.command].flat().filter(Boolean).join(' ')
+      if (ehCommit(c)) s._commit.set(p.call_id, c)
       if (p.name === 'update_plan') checklistCodex(s, t, args)
       ferramenta(s, t, p.name, args)
       break
@@ -549,6 +603,7 @@ function linhaCodex(st, o) {
         break
       }
       const cmd = /cmd:\s*(["'`])((?:\\.|(?!\1)[^\\]){1,300})\1/.exec(inp)
+      if (cmd && ehCommit(cmd[2])) s._commit.set(p.call_id, cmd[2].replace(/\\n/g, '\n').replace(/\\(.)/g, '$1'))
       if (cmd) ferramenta(s, t, 'exec_command', { cmd: cmd[2].replace(/\\(.)/g, '$1') })
       else ferramenta(s, t, /tools\.(\w+)/.exec(inp)?.[1] || p.name || 'exec', {})
       break
@@ -785,6 +840,7 @@ export function detalhe(id) {
     ferramentas: Object.entries(s.ferramentas).sort((a, b) => b[1] - a[1]),
     porModelo: s.porModelo,
     custoPorModelo: s.custoPorModelo,
+    pedidos: s.pedidos, ultimaResposta: s.ultimaResposta, commits: s.commits,
   }
 }
 

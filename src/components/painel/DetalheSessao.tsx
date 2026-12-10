@@ -11,6 +11,8 @@ import { AgenteBadge, BarraTokens, HaQuanto, IconeEvento, PontoStatus, StatusBad
 export function DetalheSessao({ id, aoFechar, aoAbrir }: { id: string | null; aoFechar: () => void; aoAbrir: (id: string) => void }) {
   const d = useJson<Detalhe>(id ? `/api/sessao/${encodeURIComponent(id)}` : null, 3000)
   const pronto = d && d.id === id
+  // servidor ainda não reiniciado (leitor antigo) não manda o resumo: sem ele, a aba Resumo não aparece
+  const temResumo = !!d?.pedidos
   return (
     <Sheet open={!!id} onOpenChange={(v) => !v && aoFechar()}>
       <SheetContent className="gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
@@ -78,13 +80,49 @@ export function DetalheSessao({ id, aoFechar, aoAbrir }: { id: string | null; ao
               </div>
             </div>
 
-            <Tabs defaultValue="atividade" className="px-6 py-5">
+            <Tabs defaultValue={temResumo ? 'resumo' : 'atividade'} className="px-6 py-5">
               <TabsList className="w-full">
+                {temResumo && <TabsTrigger value="resumo">Resumo</TabsTrigger>}
                 <TabsTrigger value="atividade">Atividade</TabsTrigger>
                 <TabsTrigger value="arquivos">Arquivos ({d.arquivos.length})</TabsTrigger>
                 <TabsTrigger value="ferramentas">Ferramentas</TabsTrigger>
                 <TabsTrigger value="subagentes">Subagentes ({d.subagentes.length})</TabsTrigger>
               </TabsList>
+
+              <TabsContent value="resumo" className="mt-3 grid gap-5">
+                <section className="grid gap-1.5">
+                  <h3 className="text-xs font-medium text-muted-foreground">Última resposta{d.ultimaResposta && ` · ${dataHora(d.ultimaResposta.t)}`}</h3>
+                  {d.ultimaResposta
+                    ? <p className="max-h-80 overflow-y-auto rounded-lg bg-muted/40 p-3 text-xs leading-relaxed break-words whitespace-pre-wrap">{d.ultimaResposta.texto}</p>
+                    : <p className="text-sm text-muted-foreground">Ainda sem resposta.</p>}
+                </section>
+
+                <section className="grid gap-1">
+                  <h3 className="text-xs font-medium text-muted-foreground">Commits ({d.commits.length})</h3>
+                  {d.commits.length === 0 && <p className="text-sm text-muted-foreground">Nenhum commit nesta sessão.</p>}
+                  {d.commits.map((c, i) => (
+                    <div key={`${c.t}-${i}`} className="flex items-baseline gap-3 rounded-lg px-2 py-1 hover:bg-muted/50">
+                      <span className="w-16 shrink-0 font-mono text-[11px] text-muted-foreground">{c.hash?.slice(0, 7) || '·'}</span>
+                      <span className="min-w-0 flex-1 text-xs break-words">{c.msg}</span>
+                      <span className="shrink-0 text-[11px] text-muted-foreground">{dataHora(c.t)}</span>
+                    </div>
+                  ))}
+                </section>
+
+                <section className="grid gap-1">
+                  <h3 className="text-xs font-medium text-muted-foreground">Pedidos ({d.pedidos.length})</h3>
+                  {d.pedidos.length >= 50 && <p className="text-[11px] text-muted-foreground">O primeiro pedido e os 49 mais recentes.</p>}
+                  {d.pedidos.length === 0 && <p className="text-sm text-muted-foreground">Nenhum pedido.</p>}
+                  <ol className="grid max-h-96 gap-1 overflow-y-auto">
+                    {d.pedidos.map((p, i) => (
+                      <li key={`${p.t}-${i}`} className="grid gap-0.5 rounded-lg px-2 py-1.5 hover:bg-muted/50">
+                        <span className="text-[11px] text-muted-foreground">{dataHora(p.t)}</span>
+                        <p className="text-xs leading-relaxed break-words whitespace-pre-wrap">{p.texto}</p>
+                      </li>
+                    ))}
+                  </ol>
+                </section>
+              </TabsContent>
 
               <TabsContent value="atividade" className="mt-3">
                 <ol className="relative grid gap-1 before:absolute before:top-2 before:bottom-2 before:left-[13px] before:w-px before:bg-border">
