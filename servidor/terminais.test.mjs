@@ -69,5 +69,14 @@ test('PuTTY abre o plink com o console em UTF-8, e o nome da sessão vai só pel
   assert.ok(!c.args.includes('Loja'), 'nome da sessão na linha de comando do cmd viraria comando com o &')
   assert.equal(c.env.PUTTY_SESSAO, 'Loja & calc')
   assert.match(c.env.PLINK_EXE, /plink\.exe$/i)
+  assert.ok(!c.args.includes(' -i '), 'sem acesso guardado, o plink pede login e senha como sempre')
+})
+
+test('com acesso guardado, o PuTTY entra com a chave e o login, que também vão só pelo ambiente', () => {
+  const c = comandoPutty('Loja', { usuario: 'ana & calc', chave: 'C:/x/colmeia.ppk' })
+  assert.match(c.args, /-l "!PUTTY_USUARIO!" -i "!PUTTY_CHAVE!" -no-antispoof/) // sem ele, para em "Press Return to begin session"
+  assert.ok(!c.args.includes('ana') && !c.args.includes('colmeia.ppk'))
+  assert.equal(c.env.PUTTY_USUARIO, 'ana & calc')
+  assert.equal(c.env.PUTTY_CHAVE, 'C:/x/colmeia.ppk')
 })
 

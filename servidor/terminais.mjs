@@ -8,6 +8,7 @@ import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { execFile, execFileSync } from 'node:child_process'
 import { cicloWidgets, ligarWidgets, listaWidgets, widgetExiste } from './widgets.mjs'
+import { acessoDe, chaveDoPc, comandoInstalar, guardarAcesso, testarAcesso, usuarioDaTela } from './putty-acesso.mjs'
 import pty from 'node-pty'
 import headless from '@xterm/headless'
 import serialize from '@xterm/addon-serialize'
@@ -152,8 +153,15 @@ function enviarAosClientes(t, d) {
 
 /** O plink escreve os bytes do servidor crus no console, que os lia na página 850 ("Esta├º├Áes"): um cmd põe o console
  * em UTF-8 antes. Programa e sessão vão pelo ambiente, lidos com !X! (expansão atrasada): um & no nome não vira comando. */
-export function comandoPutty(sessao) {
-  return { arquivo: 'cmd.exe', args: '/d /v:on /c "chcp 65001 >nul & "!PLINK_EXE!" -load "!PUTTY_SESSAO!""', env: { PLINK_EXE: PLINK, PUTTY_SESSAO: sessao } }
+export function comandoPutty(sessao, acesso = null) {
+  // com acesso guardado (putty-acesso.mjs) entra com a chave deste PC; se o servidor recusar, o plink volta a pedir a senha.
+  // -no-antispoof: sem ele o plink para em "Press Return to begin session", que só protege senha digitada (aqui não há)
+  const comChave = acesso ? ' -l "!PUTTY_USUARIO!" -i "!PUTTY_CHAVE!" -no-antispoof' : ''
+  return {
+    arquivo: 'cmd.exe',
+    args: `/d /v:on /c "chcp 65001 >nul & "!PLINK_EXE!" -load "!PUTTY_SESSAO!"${comChave}"`,
+    env: { PLINK_EXE: PLINK, PUTTY_SESSAO: sessao, ...(acesso && { PUTTY_USUARIO: acesso.usuario, PUTTY_CHAVE: acesso.chave }) },
+  }
 }
 
 function abrirProcesso(t, { prompt, retomar } = {}) {
@@ -186,7 +194,7 @@ function abrirProcesso(t, { prompt, retomar } = {}) {
     args = [CODEX_JS, ...extrasDoAgente('codex', regrasAtuais()), ...(texto ? [texto] : [])]
   } else if (t.tipo === 'putty') {
     // plink é o PuTTY de linha de comando: usa endereço, porta e chaves já aceitas da sessão salva; senha no terminal
-    const c = comandoPutty(t.putty)
+    const c = comandoPutty(t.putty, acessoDe(t.putty))
     arquivo = c.arquivo
     args = c.args
     Object.assign(env, c.env)
@@ -423,6 +431,28 @@ export function mandar(id, texto, quandoParar = false, cru = false) {
   }
   digitar(t, limpo)
   return { resultado: 'entregue' }
+}
+
+/** Instala a chave deste PC no servidor da sessão do PuTTY já logada, testa entrando com ela e guarda o login:
+ * daí em diante o PuTTY entra sozinho (ao abrir, ao abrir de novo e quando a Colmeia reinicia). */
+export async function entrarSemSenha(id) {
+  const t = terminais.get(id)
+  if (!t || t.tipo !== 'putty') throw new Error('isto não é um terminal do PuTTY')
+  // sem login feito, o comando iria como nome de usuário ou senha
+  const ultima = textoDaTela(t, 40).trimEnd().split('\n').pop() || ''
+  if (!t.vivo || /(login as|password|senha)[^:]*:\s*$/i.test(ultima)) throw new Error('entre com a senha no PuTTY primeiro')
+  const marca = crypto.randomBytes(4).toString('hex')
+  digitar(t, comandoInstalar(chaveDoPc().linha, marca))
+  let usuario = null
+  for (let i = 0; i < 40 && !usuario && t.vivo; i++) {
+    await dormir(500)
+    usuario = usuarioDaTela(textoDaTela(t, 80), marca)
+  }
+  if (!usuario) throw new Error('o servidor não respondeu ao comando; veja o que apareceu no PuTTY')
+  const erro = await testarAcesso(PLINK, t.putty, usuario)
+  if (erro) throw new Error(`a chave foi para o servidor, mas ele não deixou entrar com ela (${erro})`)
+  guardarAcesso(t.putty, usuario)
+  return { usuario }
 }
 
 export function tela(id, linhas = 40) {

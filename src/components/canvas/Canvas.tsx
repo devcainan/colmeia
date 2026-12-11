@@ -6,7 +6,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import {
   AlignCenter, AlignLeft, AlignRight, Bold, ClipboardCopy, Italic, Minus, CircleStop, Crown, Eye, EyeOff, Frame as IconeFrame, GitBranch, ImagePlus, Info, LayoutDashboard, LayoutGrid, ListChecks, Maximize, Maximize2, MousePointer2, Pencil,
-  Link2, LocateFixed, Play, Plus, RefreshCw, RotateCcw, Send, Server, Square, StickyNote, Terminal as IconeTerminal, Trash2, Type, Unlink, type LucideIcon,
+  KeyRound, Link2, LocateFixed, Play, Plus, RefreshCw, RotateCcw, Send, Server, Square, StickyNote, Terminal as IconeTerminal, Trash2, Type, Unlink, type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -426,10 +426,23 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
     const linhas = [
       t.tipo === 'claude' ? (t.sessao ? 'O Claude volta na mesma conversa, já com as regras atuais das Configurações.' : 'O Claude abre de novo (ainda não tinha conversa).')
         : t.tipo === 'codex' ? 'O Codex começa uma conversa nova: o canvas não guarda a conversa do Codex.'
-          : t.tipo === 'putty' ? 'O PuTTY conecta de novo e pede a senha.' : 'O terminal abre limpo.',
+          : t.tipo === 'putty' ? 'O PuTTY conecta de novo (pede a senha, se ainda não entra sem senha).' : 'O terminal abre limpo.',
       ...((t.tipo === 'claude' || t.tipo === 'codex') && t.status === 'trabalhando' ? ['Ele está trabalhando agora: o que estiver em andamento para.'] : []),
     ]
     if (await perguntar({ titulo: 'Reiniciar a sessão?', linhas, botao: 'Reiniciar', perigo: false })) void enviar('POST', `/api/terminais/${t.id}/reiniciar`).catch(() => {})
+  }
+  const semSenha = async (t: Terminal) => {
+    const sim = await perguntar({ titulo: 'Entrar sem senha daqui em diante?', botao: 'Instalar a chave', perigo: false, linhas: [
+      'Entre com a senha antes. A Colmeia cria uma chave SSH deste PC e, por esta sessão, a coloca no servidor (em ~/.ssh/authorized_keys).',
+      'Daí em diante este PuTTY entra sozinho: ao abrir, ao abrir de novo e quando a Colmeia reinicia. Nenhuma senha fica guardada.',
+      'Para cortar o acesso, apague no servidor a linha que termina em colmeia@ e o nome deste PC.',
+    ] })
+    if (!sim) return
+    avisar('Instalando a chave no servidor…', 60000)
+    try {
+      const r = await enviar<{ usuario: string }>('POST', `/api/terminais/${t.id}/semsenha`)
+      avisar(`Pronto: este PuTTY entra sozinho como ${r.usuario}`, 6000)
+    } catch (e) { avisar(`Não deu: ${(e as Error).message}`, 10000) }
   }
   const perguntar = (p: Omit<Pergunta, 'responder'>) =>
     new Promise<boolean>((ok) => setPergunta({ ...p, responder: (sim) => { setPergunta(null); ok(sim) } }))
@@ -1081,18 +1094,22 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
     lerPutty()
     setMenu({ x: e.clientX, y: e.clientY, titulo: tituloNovo(), itens: itensDoFundo(screenToFlowPosition({ x: e.clientX, y: e.clientY })) })
   }
+  const item = (rotulo: string, Icone: Icone, cor: string, acao: () => void): ItemMenu => ({ rotulo, Icone, cor, acao })
+  // terminais novos no ponto p: no fundo e no botão direito de um terminal (lá, ao lado dele, na pasta dele e o PuTTY ligado a ele)
+  const novosTerminais = (p: { x: number; y: number }, cwd: string, ligarEm?: string): ItemMenu[] => [
+    item('Claude', LogoClaude, COR.claude, () => void criarTerminal({ tipo: 'claude', cwd }, p).catch(() => {})),
+    item('Codex', LogoCodex, COR.codex, () => void criarTerminal({ tipo: 'codex', cwd }, p).catch(() => {})),
+    item('PowerShell', IconeTerminal, COR.shell, () => void criarTerminal({ tipo: 'shell', cwd }, p).catch(() => {})),
+    item('Janela do Git', GitBranch, COR.git, () => void criarTerminal({ tipo: 'git', cwd, titulo: 'Git' }, p).catch(() => {})),
+    { rotulo: 'PuTTY', Icone: Server, cor: COR.putty, sub: sessoesPutty.length
+      ? sessoesPutty.map((nome) => item(nome, Server, COR.putty, () => void criarTerminal({ tipo: 'putty', cwd, putty: nome, titulo: `PuTTY · ${nome}` }, p)
+        .then((novo) => { if (ligarEm) ligarNos(ligarEm, `t:${novo.id}`) }).catch(() => {})))
+      : [{ rotulo: 'Nenhuma sessão salva no PuTTY' }] },
+  ]
   // opções padrão do canvas (criar no ponto p): no fundo e também dentro de frames e retângulos
   const itensDoFundo = (p: { x: number; y: number }): ItemMenu[] => {
-    const cwd = pastaPadrao
-    const item = (rotulo: string, Icone: Icone, cor: string, acao: () => void): ItemMenu => ({ rotulo, Icone, cor, acao })
     return [
-        item('Claude', LogoClaude, COR.claude, () => void criarTerminal({ tipo: 'claude', cwd }, p).catch(() => {})),
-        item('Codex', LogoCodex, COR.codex, () => void criarTerminal({ tipo: 'codex', cwd }, p).catch(() => {})),
-        item('PowerShell', IconeTerminal, COR.shell, () => void criarTerminal({ tipo: 'shell', cwd }, p).catch(() => {})),
-        item('Janela do Git', GitBranch, COR.git, () => void criarTerminal({ tipo: 'git', cwd, titulo: 'Git' }, p).catch(() => {})),
-        { rotulo: 'PuTTY', Icone: Server, cor: COR.putty, sub: sessoesPutty.length
-          ? sessoesPutty.map((nome) => item(nome, Server, COR.putty, () => void criarTerminal({ tipo: 'putty', cwd, putty: nome, titulo: `PuTTY · ${nome}` }, p).catch(() => {})))
-          : [{ rotulo: 'Nenhuma sessão salva no PuTTY' }] },
+        ...novosTerminais(p, pastaPadrao),
         'separador',
         item('Nota', StickyNote, COR.nota, () => void criarBloco('nota', p).catch(() => {})),
         item('Checklist', ListChecks, COR.checklist, () => void criarBloco('checklist', p).catch(() => {})),
@@ -1119,6 +1136,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
     let itens: ItemMenu[] = []
     let titulo = ''
     if (n.type === 'terminal') {
+      lerPutty()
       const t = (n.data as DadosTerminal).t
       titulo = nomeDoTerminal(t, (n.data as DadosTerminal).sessao)
       const agente = t.tipo === 'claude' || t.tipo === 'codex'
@@ -1128,7 +1146,8 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
         { rotulo: 'Renomear', Icone: Pencil, acao: () => setEditando(n.id) },
         ...(t.vivo
           ? [{ rotulo: agente ? 'Interromper (Esc)' : 'Interromper (Ctrl+C)', Icone: CircleStop, acao: () => tecla(t.id, agente ? '\x1b' : '\x03') } as ItemMenu,
-            { rotulo: 'Reiniciar sessão', Icone: RefreshCw, acao: () => void reiniciar(t) } as ItemMenu]
+            { rotulo: 'Reiniciar sessão', Icone: RefreshCw, acao: () => void reiniciar(t) } as ItemMenu,
+            ...(t.tipo === 'putty' ? [{ rotulo: 'Entrar sem senha daqui em diante', Icone: KeyRound, cor: COR.putty, acao: () => void semSenha(t) } as ItemMenu] : [])]
           : [{ rotulo: t.tipo === 'claude' && t.sessao ? 'Retomar a conversa' : 'Abrir de novo', Icone: RotateCcw, acao: () => void enviar('POST', `/api/terminais/${t.id}/reabrir`).catch(() => {}) } as ItemMenu]),
         // sem conversa ainda não há o que passar adiante
         ...(agente && t.sessao ? [{ rotulo: 'Gerar handoff', Icone: ClipboardCopy, acao: () => setHandoff(alvoDe(n, t.sessao!, t.tipo as 'claude' | 'codex', titulo, t.cwd)) } as ItemMenu] : []),
@@ -1136,7 +1155,8 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
         { rotulo: 'Nota ligada', Icone: StickyNote, cor: COR.nota, acao: () => void criarBloco('nota', undefined, n.id).catch(() => {}) },
         { rotulo: 'Checklist ligada', Icone: ListChecks, cor: COR.checklist, acao: () => void criarBloco('checklist', undefined, n.id).catch(() => {}) },
         { rotulo: 'Trabalhador Claude ligado', Icone: LogoClaude, cor: COR.trabalhador, acao: () => void criarTerminal({ tipo: 'claude', cwd: t.cwd, pai: t.id }, { x: perto.x, y: n.position.y + ((n.height as number) || 500) + 90 }).catch(() => {}) },
-        { rotulo: 'Janela do Git desta pasta', Icone: GitBranch, cor: COR.git, acao: () => void criarTerminal({ tipo: 'git', cwd: t.cwd, titulo: 'Git' }, perto).catch(() => {}) },
+        'separador',
+        ...novosTerminais(perto, t.cwd, n.id),
         'separador',
         { rotulo: 'Fechar terminal', Icone: Trash2, perigo: true, acao: () => void enviar('DELETE', `/api/terminais/${t.id}`).catch(() => {}) },
       ]

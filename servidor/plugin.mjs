@@ -171,6 +171,7 @@ async function rotasTerminais(req, res, u) {
       const t = T.reabrir(m[1], m[2] === 'reiniciar')
       return t ? json(res, t) : json(res, { erro: 'terminal não encontrado' }, 404)
     }
+    if (m && m[2] === 'semsenha' && req.method === 'POST') return json(res, await T.entrarSemSenha(m[1]))
     if (m && m[2] === 'tela') {
       const t = T.tela(m[1], Number(u.searchParams.get('linhas')) || 40)
       return t ? json(res, t) : json(res, { erro: 'terminal não encontrado' }, 404)
