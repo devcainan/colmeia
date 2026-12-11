@@ -124,7 +124,7 @@ function meta(t) {
   return {
     id: t.id, tipo: t.tipo, titulo: t.titulo, cwd: t.cwd, papel: t.papel, pai: t.pai, criadoEm: t.criadoEm,
     chat: t.chat, sessao: t.sessao, vivo: t.vivo, codigo: t.codigo, status: t.status, contexto: t.contexto,
-    avisos: t.avisos.length, handoff: t.handoff ? t.handoff.fase : null, pid: t.pid, modo: t.modo, paiSessao: t.paiSessao,
+    avisos: t.avisos.length, handoff: t.handoff ? t.handoff.fase : null, pid: t.pid, modo: t.modo, paiSessao: t.paiSessao, putty: t.putty,
   }
 }
 

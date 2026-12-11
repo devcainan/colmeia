@@ -457,7 +457,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
   const [estilo, setEstilo] = useState<Estilo>(() => { try { return { ...ESTILO_PADRAO, ...JSON.parse(lerLocal('canvas-estilo', '{}')) } } catch { return ESTILO_PADRAO } })
   // formas recém-criadas: aparecem na hora, antes de o servidor mandar o canvas de volta
   const [extras, setExtras] = useState<Forma[]>([])
-  const { fitView, screenToFlowPosition, setCenter, getViewport, setViewport } = useReactFlow()
+  const { fitView, fitBounds, screenToFlowPosition, setCenter, getViewport, setViewport } = useReactFlow()
   // Ctrl + scroll em qualquer ponto do canvas dá zoom só no canvas, até em cima de terminal e nota
   // (eles ignoram a roda para rolar o próprio conteúdo, e o navegador acabava dando zoom na página)
   const quadroRef = useRef<HTMLDivElement>(null)
@@ -1267,6 +1267,46 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
       .filter((f) => f.type === 'frame' && cx >= f.position.x && cx <= f.position.x + larg(f) && cy >= f.position.y && cy <= f.position.y + alt(f))
       .sort((a, b) => larg(a) * alt(a) - larg(b) * alt(b))[0]
     void fitView({ nodes: [{ id: frame?.id ?? id }], padding: 0.06, maxZoom: 1, duration: 400 })
+  }
+
+  // ---------- Atalho do servidor (abrir.vbs <sessão do PuTTY> abre o canvas com ?servidor=<sessão>) ----------
+  // um Claude e o PuTTY da sessão, ligados, num frame à direita de tudo; se o par já existe, só vai até ele
+  const servidorFeito = useRef(false)
+  useEffect(() => {
+    const nome = new URL(location.href).searchParams.get('servidor')
+    if (servidorFeito.current || !nome || !nos.length) return
+    servidorFeito.current = true
+    const u = new URL(location.href)
+    u.searchParams.delete('servidor')
+    history.replaceState(null, '', u) // recarregar a página não abre outro par
+    void abrirServidor(nome).catch((e) => avisar(`Não deu para abrir o servidor: ${(e as Error).message}`, 10000))
+  }, [nos.length])
+  const abrirServidor = async (nome: string) => {
+    const { terminais, ligacoes } = canvasRef.current
+    const porId = new Map(terminais.map((t) => [t.id, t]))
+    const agente = (t?: Terminal) => (t && (t.tipo === 'claude' || t.tipo === 'codex') ? t : undefined)
+    for (const p of terminais.filter((t) => t.tipo === 'putty' && t.putty === nome)) {
+      const a = agente(p.pai ? porId.get(p.pai) : undefined) ?? ligacoes
+        .flatMap((l) => (l.de === `t:${p.id}` ? [l.para] : l.para === `t:${p.id}` ? [l.de] : []))
+        .map((x) => agente(x.startsWith('t:') ? porId.get(x.slice(2)) : undefined)).find(Boolean)
+      if (!a) continue
+      for (const t of [a, p]) if (!t.vivo) await enviar('POST', `/api/terminais/${t.id}/reabrir`)
+      // depois do ajuste à tela da primeira abertura
+      setTimeout(() => void fitView({ nodes: [{ id: `t:${a.id}` }, { id: `t:${p.id}` }], padding: 0.06, maxZoom: 1, duration: 400 }), 300)
+      return
+    }
+    const { sessoes = [] } = await fetch(api('/api/putty')).then((r) => r.json()) as { sessoes?: string[] }
+    if (!sessoes.includes(nome)) { avisar(`Não há sessão "${nome}" salva no PuTTY deste PC`, 10000); return }
+    const lista = nosRef.current.filter((n) => !n.id.startsWith('sub:'))
+    const x = lista.length ? Math.max(...lista.map((n) => n.position.x + ((n.width as number) || n.measured?.width || 300))) + 300 : 0
+    const y = lista.length ? Math.min(...lista.map((n) => n.position.y)) : 0
+    const PAD = 40, VAO = 80, { w, h } = TAM.terminal
+    const claude = await criarTerminal({ tipo: 'claude', cwd: pastaPadrao, titulo: `Servidor ${nome}` }, { x: x + PAD, y: y + PAD })
+    const putty = await criarTerminal({ tipo: 'putty', cwd: pastaPadrao, putty: nome, titulo: `PuTTY · ${nome}` }, { x: x + PAD + w + VAO, y: y + PAD })
+    ligarNos(`t:${claude.id}`, `t:${putty.id}`)
+    const caixa = { x, y, w: PAD * 2 + w * 2 + VAO, h: PAD * 2 + h }
+    await criarForma('frame', caixa, { texto: `Servidor · ${nome}`, cor: COR.putty })
+    void fitBounds({ x: caixa.x, y: caixa.y, width: caixa.w, height: caixa.h }, { padding: 0.06, duration: 400 })
   }
 
   // Tab vai ao próximo agente (Shift+Tab, ao anterior); segurando Tab, as setas andam só entre os que estão trabalhando.

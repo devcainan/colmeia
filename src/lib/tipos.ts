@@ -154,6 +154,7 @@ export interface Terminal {
   pid: number | null
   modo: string
   paiSessao: string | null
+  putty: string | null // nome da sessão salva, nos terminais do PuTTY
 }
 
 export interface Posicao { x: number; y: number; w?: number; h?: number }

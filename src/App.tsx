@@ -47,7 +47,11 @@ export default function App() {
   const feed = (dados?.feed || []).filter((e) => passa(e.agente, e.projeto))
   const comChecklist = sessoes.filter((s) => s.checklist.length).length
   // a aba fica guardada: se a página recarregar, volta onde estava
-  const [aba, setAbaEstado] = useState(() => { try { return localStorage.getItem('painel-aba') || 'vivo' } catch { return 'vivo' } })
+  // o atalho do servidor (?servidor=) abre direto no canvas
+  const [aba, setAbaEstado] = useState(() => {
+    if (new URL(location.href).searchParams.has('servidor')) return 'canvas'
+    try { return localStorage.getItem('painel-aba') || 'vivo' } catch { return 'vivo' }
+  })
   const setAba = (a: string) => { setAbaEstado(a); try { localStorage.setItem('painel-aba', a) } catch { /* sem armazenamento */ } }
   const terminalDe = useMemo(() => new Map((dados?.canvas?.terminais || []).filter((t) => t.sessao).map((t) => [t.sessao!, t.id])), [dados])
   const nTerminais = dados?.canvas?.terminais.filter((t) => t.vivo).length || 0
