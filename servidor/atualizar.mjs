@@ -25,6 +25,20 @@ async function conferir(avisar) {
 /** { atras, titulo } quando o GitHub tem commits que esta Colmeia não tem; null se está em dia ou não é um clone. */
 export const atualizacao = () => estado
 
+/** Confere o GitHub na hora (o botão das Configurações), sem esperar os 5 minutos. */
+export async function conferirAgora(avisar) {
+  await conferir(avisar)
+  return estado
+}
+
+/** Versão em uso: commit curto, data e título; null fora de um clone. */
+export async function versaoAtual() {
+  const r = await git(['log', '-1', '--format=%h%x09%cI%x09%s'])
+  if (!r.ok || !r.out) return null
+  const [commit, data, titulo] = r.out.split('\t')
+  return { commit, data, titulo }
+}
+
 export function iniciarAtualizacao(avisar) {
   conferir(avisar)
   setInterval(() => conferir(avisar), 5 * 60e3).unref()

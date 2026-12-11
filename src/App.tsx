@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
-import { KeyRound, Moon, Sun } from 'lucide-react'
+import { ChartColumn, History, KeyRound, LayoutGrid, Moon, Radio, Settings, Sun, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -8,7 +8,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useAgentes } from '@/lib/dados'
-import { AGENTES } from '@/lib/formato'
+import { corContexto, statusDaTarefa } from '@/lib/formato'
+import { cn } from '@/lib/utils'
 import type { Agente } from '@/lib/tipos'
 import { Atividade } from '@/components/painel/Atividade'
 import { CartaoSessao, LinhaEncerrada } from '@/components/painel/CartaoSessao'
@@ -26,6 +27,24 @@ import { Configuracoes } from '@/components/painel/Configuracoes'
 function lerTema() {
   try { return localStorage.getItem('painel-tema') || 'dark' } catch { return 'dark' }
 }
+
+/** Favo da Colmeia nas cores dos dois agentes. */
+function Marca() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5 shrink-0" aria-hidden>
+      <defs>
+        <linearGradient id="colmeia-marca" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" style={{ stopColor: 'var(--claude)' }} />
+          <stop offset="1" style={{ stopColor: 'var(--codex)' }} />
+        </linearGradient>
+      </defs>
+      <path d="M12 2 20.66 7v10L12 22l-8.66-5V7Z" fill="url(#colmeia-marca)" />
+      <path d="M12 8.2 15.3 10.1v3.8L12 15.8l-3.3-1.9v-3.8Z" style={{ fill: 'var(--background)' }} />
+    </svg>
+  )
+}
+
+const Contagem = ({ n }: { n: number }) => (n ? <span className="rounded-full bg-muted px-1.5 text-[10px] leading-4 font-medium tabular-nums text-muted-foreground">{n}</span> : null)
 
 export default function App() {
   const { dados, conectado, semChave } = useAgentes()
@@ -55,6 +74,19 @@ export default function App() {
   const setAba = (a: string) => { setAbaEstado(a); try { localStorage.setItem('painel-aba', a) } catch { /* sem armazenamento */ } }
   const terminalDe = useMemo(() => new Map((dados?.canvas?.terminais || []).filter((t) => t.sessao).map((t) => [t.sessao!, t.id])), [dados])
   const nTerminais = dados?.canvas?.terminais.filter((t) => t.vivo).length || 0
+  // o que precisa do usuário: agente do canvas parado pedindo permissão e tarefa [validar] em sessão aberta
+  const pedindo = (dados?.canvas?.terminais || []).filter((t) => t.vivo && t.status === 'aguardando' && (t.tipo === 'claude' || t.tipo === 'codex')).length
+  const validar = (dados?.sessoes || []).filter((s) => s.status !== 'fechada').reduce((n, s) => n + s.checklist.filter((x) => statusDaTarefa(x) === 'validar').length, 0)
+  const trabalhando = dados?.resumo.trabalhando || 0
+  const plano = dados?.planoClaude?.limites.find((l) => l.nome.startsWith('Sessão'))
+  const comFiltro = aba === 'vivo' || aba === 'uso' || aba === 'historico'
+  // Configurações > Servidores: o canvas lê o ?servidor= ao abrir e monta o Claude com o PuTTY (ou vai até o par)
+  const abrirServidor = (sessao: string) => {
+    const u = new URL(location.href)
+    u.searchParams.set('servidor', sessao)
+    history.replaceState(null, '', u)
+    setAba('canvas')
+  }
 
   if (semChave) {
     return (
@@ -72,46 +104,63 @@ export default function App() {
   return (
     <Tabs value={aba} onValueChange={setAba} className="min-h-screen gap-0">
       <header className="sticky top-0 z-30 h-12 border-b border-border/60 bg-background/80 backdrop-blur">
-        <div className={`mx-auto flex h-full items-center gap-3 px-4 sm:px-6 ${naTela ? '' : 'max-w-[1480px]'}`}>
-          <div className="flex shrink-0 items-center gap-2.5">
-            <span className="flex gap-1">
-              <span className="size-2 rounded-full" style={{ background: AGENTES.claude.cor }} />
-              <span className="size-2 rounded-full" style={{ background: AGENTES.codex.cor }} />
-            </span>
-            <h1 className="text-sm font-medium">Colmeia</h1>
-            <span className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
-              <span className={`size-1.5 rounded-full ${conectado ? 'ponto-vivo' : ''}`} style={{ color: conectado ? 'var(--ok)' : 'var(--ev-erro)', background: 'currentColor' }} />
-              {conectado ? <>ao vivo{dados && <> · <HaQuanto t={dados.geradoEm} /></>}</> : 'reconectando'}
-            </span>
+        <div className={`mx-auto flex h-full items-center gap-2 px-3 sm:px-5 ${naTela ? '' : 'max-w-[1480px]'}`}>
+          <div className="flex shrink-0 items-center gap-2 pr-1" title={conectado ? 'Ao vivo: os dados chegam sozinhos' : 'Sem conexão com o painel: tentando de novo'}>
+            <Marca />
+            <h1 className="text-sm font-semibold tracking-tight">Colmeia</h1>
+            <span className={`size-1.5 rounded-full ${conectado ? 'ponto-vivo' : ''}`} style={{ color: conectado ? 'var(--ok)' : 'var(--ev-erro)', background: 'currentColor' }} />
+            <span className="hidden text-xs text-muted-foreground lg:inline">{conectado ? (dados ? <HaQuanto t={dados.geradoEm} /> : 'ao vivo') : 'reconectando'}</span>
           </div>
-          <TabsList variant="line" className="ml-2 h-full min-w-0 overflow-x-auto overflow-y-hidden">
-            <TabsTrigger value="vivo">Ao vivo</TabsTrigger>
-            <TabsTrigger value="canvas">Canvas{nTerminais ? ` · ${nTerminais}` : ''}</TabsTrigger>
-            <TabsTrigger value="uso">Uso</TabsTrigger>
-            <TabsTrigger value="historico">Histórico</TabsTrigger>
-            <TabsTrigger value="config">Configurações</TabsTrigger>
+          <TabsList variant="line" className="h-full min-w-0 overflow-x-auto overflow-y-hidden">
+            <TabsTrigger value="vivo"><Radio />Ao vivo<Contagem n={abertas.length} /></TabsTrigger>
+            <TabsTrigger value="canvas"><LayoutGrid />Canvas<Contagem n={nTerminais} /></TabsTrigger>
+            <TabsTrigger value="uso"><ChartColumn />Uso</TabsTrigger>
+            <TabsTrigger value="historico"><History />Histórico</TabsTrigger>
           </TabsList>
-          <div className="ml-auto hidden shrink-0 items-center gap-2 md:flex">
-            <Select value={agente} onValueChange={(v) => setAgente(v as Agente | 'todos')}>
-              <SelectTrigger size="sm" className="w-36 border-none bg-transparent shadow-none"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos agentes</SelectItem>
-                <SelectItem value="claude">Claude</SelectItem>
-                <SelectItem value="codex">Codex</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={projeto} onValueChange={setProjeto}>
-              <SelectTrigger size="sm" className="w-40 border-none bg-transparent shadow-none"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todos">Todos projetos</SelectItem>
-                {projetos.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Button variant="ghost" size="icon" className="size-8" onClick={() => setTema(tema === 'dark' ? 'light' : 'dark')} aria-label="Trocar tema">
+          {(trabalhando > 0 || pedindo + validar > 0) && (
+            <button type="button" onClick={() => setAba('canvas')}
+              title={[trabalhando && `${trabalhando} sessão(ões) trabalhando`, pedindo && `${pedindo} agente(s) pedindo permissão`, validar && `${validar} tarefa(s) para validar`].filter(Boolean).join(' · ')}
+              className="hidden shrink-0 items-center gap-2.5 rounded-full border border-border/70 px-2.5 py-1 text-xs transition-colors hover:bg-muted sm:flex">
+              {trabalhando > 0 && <span className="flex items-center gap-1.5"><span className="ponto-vivo size-1.5 rounded-full" style={{ color: 'var(--ok)', background: 'var(--ok)' }} />{trabalhando} trabalhando</span>}
+              {pedindo + validar > 0 && <span className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--espera)' }}><TriangleAlert className="size-3.5" />{pedindo + validar} esperando você</span>}
+            </button>
+          )}
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {comFiltro && (
+              <div className="hidden items-center md:flex">
+                <Select value={agente} onValueChange={(v) => setAgente(v as Agente | 'todos')}>
+                  <SelectTrigger size="sm" className="w-36 border-none bg-transparent shadow-none"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Todos agentes</SelectItem>
+                    <SelectItem value="claude">Claude</SelectItem>
+                    <SelectItem value="codex">Codex</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={projeto} onValueChange={setProjeto}>
+                  <SelectTrigger size="sm" className="w-40 border-none bg-transparent shadow-none"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="todos">Todos projetos</SelectItem>
+                    {projetos.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {plano && (
+              <span className="hidden items-center gap-2 px-2 text-xs text-muted-foreground xl:flex" title={`Sessão do plano do Claude, como no /usage${plano.renova ? `; renova às ${new Date(plano.renova).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : ''}`}>
+                Plano
+                <span className="block h-1.5 w-12 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full" style={{ width: `${Math.min(100, plano.pct)}%`, background: corContexto(plano.pct) }} /></span>
+                <span className="tabular-nums">{Math.round(plano.pct)}%</span>
+              </span>
+            )}
+            <Button variant="ghost" size="icon" className="size-8" onClick={() => setTema(tema === 'dark' ? 'light' : 'dark')} aria-label="Trocar tema" title={tema === 'dark' ? 'Tema claro' : 'Tema escuro'}>
               {tema === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
             </Button>
+            <Button variant="ghost" size="icon" className={cn('size-8', aba === 'config' && 'bg-muted text-foreground')} onClick={() => setAba('config')}
+              aria-label="Configurações" aria-pressed={aba === 'config'} title="Configurações">
+              <Settings className="size-4" />
+            </Button>
+            {dados?.atualizacao && <Atualizar a={dados.atualizacao} />}
           </div>
-          {dados?.atualizacao && <Atualizar a={dados.atualizacao} />}
         </div>
       </header>
 
@@ -131,7 +180,7 @@ export default function App() {
           </div>
         ) : (
           <>
-            <Kpis dados={dados} />
+            {aba !== 'config' && <Kpis dados={dados} />}
 
               <TabsContent value="vivo">
                 <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -176,7 +225,7 @@ export default function App() {
               </TabsContent>
 
               <TabsContent value="config">
-                {dados.canvas && <Configuracoes handoff={dados.canvas.handoff} />}
+                {dados.canvas && <Configuracoes handoff={dados.canvas.handoff} atualizacao={dados.atualizacao} abrirServidor={abrirServidor} />}
               </TabsContent>
           </>
         )}

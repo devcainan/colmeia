@@ -44,6 +44,29 @@ export function sessoesPutty() {
   } catch { return [] } // sem PuTTY ou sem sessão salva
 }
 
+/** Atalho na Área de Trabalho que abre a Colmeia com um Claude e o PuTTY da sessão (abrir.vbs). Devolve o arquivo. */
+export function criarAtalho(sessao) {
+  if (!sessoesPutty().includes(sessao)) throw new Error('sessão do PuTTY não encontrada')
+  if (sessao.includes('"')) throw new Error('nome de sessão com aspas não cabe num atalho')
+  // os valores vão pelo ambiente: o nome da sessão nunca vira código do PowerShell
+  const script = [
+    "$n = $env:COLMEIA_SESSAO -replace '[\\\\/:*?\"<>|]', '-'",
+    "$l = Join-Path ([Environment]::GetFolderPath('Desktop')) \"Colmeia - Servidor $n.lnk\"",
+    '$s = (New-Object -ComObject WScript.Shell).CreateShortcut($l)',
+    "$s.TargetPath = Join-Path $env:WINDIR 'System32\\wscript.exe'",
+    "$s.Arguments = '\"' + $env:COLMEIA_VBS + '\" \"' + $env:COLMEIA_SESSAO + '\"'",
+    '$s.WorkingDirectory = $env:COLMEIA_PASTA',
+    "if (Test-Path $env:COLMEIA_ICONE) { $s.IconLocation = $env:COLMEIA_ICONE + ',0' }",
+    "$s.Description = 'Abre a Colmeia com um Claude e o PuTTY ' + $env:COLMEIA_SESSAO + ' ligados'",
+    '$s.Save()', '$l',
+  ].join('; ')
+  const pasta = path.join(DIR, '..')
+  const env = { ...process.env, COLMEIA_SESSAO: sessao, COLMEIA_VBS: path.join(pasta, 'abrir.vbs'), COLMEIA_PASTA: pasta, COLMEIA_ICONE: path.join(path.dirname(PLINK), 'putty.exe') }
+  // -EncodedCommand: as aspas do script não passam pela linha de comando do Windows
+  const codificado = Buffer.from(script, 'utf16le').toString('base64')
+  return { arquivo: execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', codificado], { env, encoding: 'utf8', windowsHide: true, timeout: 20000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() }
+}
+
 export const CODEX_JS = path.join(process.env.APPDATA || '', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js')
 
 // O que a sessão que subiu o painel deixou no ambiente e não pode vazar para os terminais

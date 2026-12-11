@@ -80,6 +80,22 @@ export function guardarAcesso(sessao, usuario) {
   fs.writeFileSync(ARQ_ACESSOS, JSON.stringify({ ...lerAcessos(), [sessao]: usuario }, null, 2))
 }
 
+/** Logins guardados, por sessão (sem a chave do PC, nenhum vale). */
+export const acessos = () => (fs.existsSync(ARQ_CHAVE) ? lerAcessos() : {})
+
+/** O PuTTY da sessão volta a pedir login e senha. A chave segue no servidor até alguém apagar a linha lá. */
+export function esquecerAcesso(sessao) {
+  const a = lerAcessos()
+  delete a[sessao]
+  fs.mkdirSync(DIR, { recursive: true })
+  fs.writeFileSync(ARQ_ACESSOS, JSON.stringify(a, null, 2))
+}
+
+/** Linha pública da chave deste PC, se já foi criada (para liberar este PC à mão em outro servidor). */
+export function linhaDoPc() {
+  try { return fs.readFileSync(ARQ_LINHA, 'utf8').trim() } catch { return null }
+}
+
 /** Entra uma vez só com a chave, sem tela: -batch não pede senha nem aceita servidor desconhecido. Devolve o erro, ou null se entrou. */
 export function testarAcesso(plink, sessao, usuario) {
   return new Promise((ok) => execFile(plink, ['-batch', '-noagent', '-load', sessao, '-l', usuario, '-i', ARQ_CHAVE, 'exit'],

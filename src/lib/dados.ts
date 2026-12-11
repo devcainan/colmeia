@@ -13,6 +13,8 @@ function lerChave() {
 }
 
 const CHAVE = lerChave()
+/** A chave com que esta página abriu (para montar os endereços das Configurações). */
+export const chaveDoPainel = () => CHAVE
 
 export const api = (p: string) => `${p}${p.includes('?') ? '&' : '?'}chave=${encodeURIComponent(CHAVE)}`
 

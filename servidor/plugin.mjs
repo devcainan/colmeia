@@ -8,7 +8,8 @@ import * as T from './terminais.mjs'
 import * as W from './widgets.mjs'
 import { gerarHandoff } from './handoff.mjs'
 import { iniciarUsoDoPlano, usoDoPlano } from './uso-plano.mjs'
-import { iniciarAtualizacao, atualizacao, atualizar } from './atualizar.mjs'
+import { iniciarAtualizacao, atualizacao, atualizar, conferirAgora, versaoAtual } from './atualizar.mjs'
+import { acessos, esquecerAcesso, linhaDoPc } from './putty-acesso.mjs'
 import { transcrever } from './transcrever.mjs'
 
 const ARQ_CHAVE = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..', '.chave')
@@ -153,8 +154,14 @@ async function rotasTerminais(req, res, u) {
     // Configurações: rota própria para as regras não viajarem em toda atualização do canvas
     // WAV 16 kHz mono (o navegador converte): 120 MB dá uma hora de áudio
     if (u.pathname === '/api/transcrever' && req.method === 'POST') return json(res, { texto: await transcrever(await lerBytes(req, 120e6)) })
-    if (u.pathname === '/api/putty' && req.method === 'GET') return json(res, { sessoes: T.sessoesPutty() })
-    if (u.pathname === '/api/config' && req.method === 'GET') return json(res, { regras: T.regrasAtuais(), padrao: T.REGRAS_PADRAO, personalizadas: T.regrasAtuais() !== T.REGRAS_PADRAO })
+    // sessões salvas, o login de cada uma que já entra sem senha e a linha pública da chave deste PC
+    if (u.pathname === '/api/putty' && req.method === 'GET') return json(res, { sessoes: T.sessoesPutty(), acessos: acessos(), chave: linhaDoPc() })
+    if (u.pathname === '/api/putty/acesso' && req.method === 'DELETE') { esquecerAcesso(String((await lerCorpo(req)).sessao || '')); return json(res, { ok: true }) }
+    if (u.pathname === '/api/putty/atalho' && req.method === 'POST') return json(res, T.criarAtalho(String((await lerCorpo(req)).sessao || '')))
+    if (u.pathname === '/api/config' && req.method === 'GET') {
+      return json(res, { regras: T.regrasAtuais(), padrao: T.REGRAS_PADRAO, personalizadas: T.regrasAtuais() !== T.REGRAS_PADRAO, enderecos: enderecosDaRede(), versao: await versaoAtual() })
+    }
+    if (u.pathname === '/api/config/conferir' && req.method === 'POST') return json(res, { atualizacao: await conferirAgora(T.avisarJa) })
     if (u.pathname === '/api/config' && req.method === 'PUT') { T.salvarRegras((await lerCorpo(req)).regras ?? null); return json(res, { ok: true }) }
     if (u.pathname === '/api/canvas' && req.method === 'PUT') { T.salvarCanvas(await lerCorpo(req)); return json(res, { ok: true }) }
     if (m && !m[2] && req.method === 'DELETE') return T.fechar(m[1]) ? json(res, { ok: true }) : json(res, { erro: 'terminal não encontrado' }, 404)

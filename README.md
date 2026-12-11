@@ -63,7 +63,15 @@ npm install
 npm run dev
 ```
 
-O terminal mostra o endereço com a chave, por exemplo `http://192.168.0.10:5190/?chave=...`.
+O terminal mostra o endereço com a chave, por exemplo `http://192.168.0.10:5190/?chave=...`. Em **Configurações > Outros aparelhos** ficam os endereços deste PC (rede local e Tailscale), cada um com o botão de copiar.
+
+**Topo da tela:** as abas, o que está trabalhando e o que espera você (agente pedindo permissão ou tarefa `[validar]`; um clique leva ao canvas), o uso da sessão do plano do Claude, o tema e a engrenagem das Configurações. Os filtros de agente e projeto aparecem só em Ao vivo, Uso e Histórico.
+
+**Configurações** (a engrenagem no topo):
+- **Servidores**: as sessões salvas no PuTTY, quais já entram sem senha e com que login. Cada uma tem *Abrir no canvas* (um Claude com o PuTTY ligado, ou vai até o par que já existe), *Atalho* (cria o atalho na Área de Trabalho) e *Esquecer o login* (volta a pedir senha). Também mostra a chave SSH deste PC, para liberar à mão em outro servidor.
+- **Outros aparelhos**: os endereços com a chave, para copiar.
+- **Regras dos agentes** e **Passagem de contexto**: como antes.
+- **Versão**: o commit em uso, *Procurar agora* no GitHub e o botão *Atualizar* quando há versão nova.
 
 - Pela rede, as rotas `/api/*` só respondem com a chave. Pelo próprio PC (127.0.0.1), a leitura não pede chave.
 - Terminais, canvas, blocos, ligações, formas e widgets pedem a chave **sempre**, até no 127.0.0.1, porque abrem processos.
