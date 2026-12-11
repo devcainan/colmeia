@@ -1095,17 +1095,20 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
     setMenu({ x: e.clientX, y: e.clientY, titulo: tituloNovo(), itens: itensDoFundo(screenToFlowPosition({ x: e.clientX, y: e.clientY })) })
   }
   const item = (rotulo: string, Icone: Icone, cor: string, acao: () => void): ItemMenu => ({ rotulo, Icone, cor, acao })
-  // terminais novos no ponto p: no fundo e no botão direito de um terminal (lá, ao lado dele, na pasta dele e o PuTTY ligado a ele)
-  const novosTerminais = (p: { x: number; y: number }, cwd: string, ligarEm?: string): ItemMenu[] => [
-    item('Claude', LogoClaude, COR.claude, () => void criarTerminal({ tipo: 'claude', cwd }, p).catch(() => {})),
-    item('Codex', LogoCodex, COR.codex, () => void criarTerminal({ tipo: 'codex', cwd }, p).catch(() => {})),
-    item('PowerShell', IconeTerminal, COR.shell, () => void criarTerminal({ tipo: 'shell', cwd }, p).catch(() => {})),
-    item('Janela do Git', GitBranch, COR.git, () => void criarTerminal({ tipo: 'git', cwd, titulo: 'Git' }, p).catch(() => {})),
-    { rotulo: 'PuTTY', Icone: Server, cor: COR.putty, sub: sessoesPutty.length
-      ? sessoesPutty.map((nome) => item(nome, Server, COR.putty, () => void criarTerminal({ tipo: 'putty', cwd, putty: nome, titulo: `PuTTY · ${nome}` }, p)
-        .then((novo) => { if (ligarEm) ligarNos(ligarEm, `t:${novo.id}`) }).catch(() => {})))
-      : [{ rotulo: 'Nenhuma sessão salva no PuTTY' }] },
-  ]
+  // terminais novos no ponto p: no fundo e no botão direito de um terminal (lá, ao lado dele, na pasta dele; PowerShell,
+  // Git e PuTTY nascem ligados a ele, e assim o Organizar os põe no frame dele)
+  const novosTerminais = (p: { x: number; y: number }, cwd: string, ligarEm?: string): ItemMenu[] => {
+    const ligar = (novo: Terminal) => { if (ligarEm) ligarNos(ligarEm, `t:${novo.id}`) }
+    return [
+      item('Claude', LogoClaude, COR.claude, () => void criarTerminal({ tipo: 'claude', cwd }, p).catch(() => {})),
+      item('Codex', LogoCodex, COR.codex, () => void criarTerminal({ tipo: 'codex', cwd }, p).catch(() => {})),
+      item('PowerShell', IconeTerminal, COR.shell, () => void criarTerminal({ tipo: 'shell', cwd }, p).then(ligar).catch(() => {})),
+      item('Janela do Git', GitBranch, COR.git, () => void criarTerminal({ tipo: 'git', cwd, titulo: 'Git' }, p).then(ligar).catch(() => {})),
+      { rotulo: 'PuTTY', Icone: Server, cor: COR.putty, sub: sessoesPutty.length
+        ? sessoesPutty.map((nome) => item(nome, Server, COR.putty, () => void criarTerminal({ tipo: 'putty', cwd, putty: nome, titulo: `PuTTY · ${nome}` }, p).then(ligar).catch(() => {})))
+        : [{ rotulo: 'Nenhuma sessão salva no PuTTY' }] },
+    ]
+  }
   // opções padrão do canvas (criar no ponto p): no fundo e também dentro de frames e retângulos
   const itensDoFundo = (p: { x: number; y: number }): ItemMenu[] => {
     return [
@@ -1426,11 +1429,15 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
       const ligados = [...new Set(membros.flatMap(ligadosA))].filter((x) => porId.has(x) && !usados.has(x) && !membros.includes(x))
       // em volta do agente, dos mais perto aos mais longe: notas, checklists pendentes, Git, widgets e checklists feitas
       const listas = ligados.filter((x) => porId.get(x)!.type === 'checklist')
+      // PuTTY, PowerShell e Git ligados ao agente (sem pai, que é de quem os abriu) também são dele
+      const termsLigados = ligados.map((x) => porId.get(x)!).filter((n) => n.type === 'terminal')
+        .map((n) => (n.data as DadosTerminal).t).filter((t) => t.tipo !== 'claude' && t.tipo !== 'codex' && !t.pai && !t.paiSessao)
+      const seus = [...desc, ...termsLigados]
       const volta = [
         ...ligados.filter((x) => porId.get(x)!.type === 'nota'), ...listas.filter((x) => !feita(x)),
-        ...desc.filter((t) => t.tipo === 'git').map((t) => `t:${t.id}`), ...ligados.filter((x) => x.startsWith('w:')), ...listas.filter(feita),
+        ...seus.filter((t) => t.tipo === 'git').map((t) => `t:${t.id}`), ...ligados.filter((x) => x.startsWith('w:')), ...listas.filter(feita),
       ]
-      const trabs = desc.filter((t) => t.tipo !== 'git').map((t) => `t:${t.id}`)
+      const trabs = seus.filter((t) => t.tipo !== 'git').map((t) => `t:${t.id}`)
       const midias = ligados.filter((x) => porId.get(x)!.type === 'video' || porId.get(x)!.type === 'imagem')
       const paginas = ligados.filter((x) => porId.get(x)!.type === 'pagina')
       const seusSubs = subs.filter((s) => membros.includes(s.pai) && porId.has(s.id)).map((s) => s.id)

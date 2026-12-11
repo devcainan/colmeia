@@ -27,7 +27,7 @@ Sessões abertas, o que cada uma está fazendo agora, contexto usado, uso do dia
 - **Vídeos e imagens dos agentes**: com o `mostrar_video`, o agente põe no canvas o que gerou (por exemplo, 5 versões de um vídeo), ligado a ele. Cada vídeo tem *Escolher esta versão*, e a escolha chega no terminal do agente.
 - **Imagens ligadas ao agente**: cole uma imagem no canvas e ligue-a a um terminal do Claude ou do Codex (pelos pontos que aparecem ao passar o mouse). Quando o pedido citar a imagem, o agente a vê com o `ver_imagens`.
 - **Páginas para testar**: com o `abrir_pagina`, o agente abre no canvas a página que quer que você teste (um localhost, um preview), num navegador embutido ligado a ele. Um clique libera a página; tem endereço, recarregar e abrir em outra aba.
-- **Organizar**: um clique monta um frame por agente, com as notas e checklists à esquerda, o terminal no centro (subagentes, trabalhadores e vídeos embaixo) e o Git e os widgets à direita. O resto vai numa fila embaixo. Ctrl+Z desfaz.
+- **Organizar**: um clique monta um frame por agente, com as notas e checklists à esquerda, o terminal no centro (subagentes, trabalhadores, vídeos e os PuTTY e PowerShell ligados a ele embaixo) e o Git e os widgets à direita. O resto vai numa fila embaixo. Ctrl+Z desfaz.
 - **Ir até o agente**: o botão de mira no dock lista os agentes e leva a visão até o frame de cada um. Tab vai ao próximo, Shift+Tab ao anterior e, segurando Tab, as setas andam só entre os que estão trabalhando. Com um terminal selecionado, o Tab fica com ele.
 - **Janela do Git**: branch, à frente/atrás, arquivos alterados, últimos commits e um terminal na pasta.
 - **Líder e trabalhadores**: o líder abre trabalhadores ligados a ele, espera, lê a tela de cada um e junta o resultado.
@@ -74,6 +74,8 @@ O terminal mostra o endereço com a chave, por exemplo `http://192.168.0.10:5190
 ## MCP `painel`
 
 Ferramentas: `criar_nota` (com abas, se quiser), `editar_nota`, `criar_checklist`, `adicionar_itens`, `marcar_item`, `mostrar_video`, `ver_imagens`, `abrir_pagina`, `ver_canvas`, `abrir_git`, `abrir_terminal`, `trazer_sessao`, `esperar_terminal`, `ler_terminal`, `mandar_terminal` e `fechar_terminal`. O que o agente cria nasce ligado ao nó dele no canvas.
+
+Toda sessão com o MCP, aberta no canvas ou fora dele, sabe que está na Colmeia e que um terminal PuTTY do canvas é um servidor já logado: ela manda comandos com `mandar_terminal` e lê a resposta com `esperar_terminal`. Se não houver um aberto, `abrir_terminal` com tipo `putty` abre uma sessão salva. Se a tela pedir senha, o agente para e pede ao usuário; ele nunca digita senha. Sessões que já estavam abertas só passam a saber disso quando começam de novo.
 
 Você só fala com o agente. Sessão que ele abre fora do canvas aparece presa embaixo dele; se ela parar pedindo permissão, o painel avisa o agente (não você), e ele a traz como trabalhador com `trazer_sessao` e responde.
 

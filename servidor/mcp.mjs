@@ -42,9 +42,14 @@ async function api(metodo, rota, corpo, tempo = 30000) {
   return j
 }
 
-// vai para o prompt de sistema do agente: é assim que ele sabe que "a imagem" do pedido pode estar ligada a ele no canvas
+// vai para o prompt de sistema de toda sessão com este MCP, aberta no canvas ou fora dele: é assim que ela sabe que está
+// na Colmeia, que "a imagem" do pedido pode estar ligada a ela e que o servidor do pedido pode estar num PuTTY do canvas
 const server = new McpServer({ name: 'painel', version: '1.0.0' }, {
-  instructions: 'O usuário pode ligar imagens do canvas (prints, telas, referências) ao seu terminal. Quando o pedido mencionar uma imagem, print, tela, foto ou "isso aqui" que não veio na conversa, chame ver_imagens antes de responder: ela mostra as imagens ligadas a você. Se não houver nenhuma ligada, diga ao usuário para ligar a imagem ao seu terminal no canvas (arrastar do ponto da imagem até o terminal).',
+  instructions: [
+    'Este MCP é a Colmeia: o canvas onde o usuário acompanha os agentes, com terminais, notas, checklists, janelas do Git e páginas.',
+    'O usuário pode ligar imagens do canvas (prints, telas, referências) ao seu terminal. Quando o pedido mencionar uma imagem, print, tela, foto ou "isso aqui" que não veio na conversa, chame ver_imagens antes de responder: ela mostra as imagens ligadas a você. Se não houver nenhuma ligada, diga ao usuário para ligar a imagem ao seu terminal no canvas (arrastar do ponto da imagem até o terminal).',
+    'Servidores: terminal do tipo putty no canvas é uma sessão SSH do PuTTY já logada no servidor (ver_canvas lista; o título traz o nome da sessão salva). Para rodar comandos nele, use mandar_terminal com o id dele e leia a resposta com esperar_terminal. Sem nenhum aberto, abra com abrir_terminal (tipo putty e o nome da sessão). Se a tela pedir senha (login, sudo), não digite nenhuma: pare e peça ao usuário.',
+  ].join('\n\n'),
 })
 
 function ferramenta(nome, descricao, esquema, fn) {
@@ -203,15 +208,20 @@ ferramenta('abrir_git', 'Abre uma janela do Git no canvas (status, branch, commi
     return `Janela do Git ${t.id} aberta em ${t.cwd}`
   })
 
-ferramenta('abrir_terminal', 'Abre um trabalhador visível no canvas (Claude, Codex ou PowerShell), ligado a você. Dê uma tarefa completa: o que fazer, arquivos e como conferir. Depois use esperar_terminal e ler_terminal.',
+ferramenta('abrir_terminal', 'Abre um trabalhador visível no canvas (Claude, Codex ou PowerShell), ligado a você. Dê uma tarefa completa: o que fazer, arquivos e como conferir. Depois use esperar_terminal e ler_terminal. Com tipo putty, abre uma sessão salva do PuTTY (SSH num servidor) para você mandar comandos com mandar_terminal.',
   {
-    tipo: z.enum(['claude', 'codex', 'shell']).default('claude'),
+    tipo: z.enum(['claude', 'codex', 'shell', 'putty']).default('claude'),
     titulo: z.string().describe('nome curto do trabalhador'),
     tarefa: z.string().optional().describe('pedido inicial (Claude e Codex)'),
     pasta: z.string().optional(),
+    sessao: z.string().optional().describe('com tipo putty: nome da sessão salva no PuTTY'),
   },
-  async ({ tipo, titulo, tarefa, pasta }) => {
-    const t = await api('POST', '/api/terminais', { tipo, titulo, prompt: tarefa, cwd: pasta || process.cwd(), pai: ORIGEM.terminal, pidPai: ORIGEM.pidPai })
+  async ({ tipo, titulo, tarefa, pasta, sessao }) => {
+    if (tipo === 'putty') {
+      const { sessoes } = await api('GET', '/api/putty')
+      if (!sessoes.includes(sessao)) throw new Error(`sessão do PuTTY não encontrada; as salvas são: ${sessoes.join(', ') || '(nenhuma)'}`)
+    }
+    const t = await api('POST', '/api/terminais', { tipo, titulo, putty: tipo === 'putty' ? sessao : undefined, prompt: tarefa, cwd: pasta || process.cwd(), pai: ORIGEM.terminal, pidPai: ORIGEM.pidPai })
     return `Terminal ${t.id} (${t.tipo}) aberto em ${t.cwd}`
   })
 
