@@ -1,0 +1,145 @@
+@import "tailwindcss" source(none);
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/geist-mono";
+
+@source ".";
+@source "../index.html";
+
+/* tokens do tema escuro da Colmeia (src/index.css do app) */
+@theme {
+  --font-sans: 'Geist Variable', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+
+  --color-ink: oklch(0.145 0.004 275);
+  --color-surface: oklch(0.17 0.005 275);
+  --color-raised: oklch(0.19 0.008 275);
+  --color-well: oklch(0.24 0.008 275);
+  --color-fg: oklch(0.985 0 0);
+  --color-soft: oklch(0.708 0 0);
+  --color-line: oklch(1 0 0 / 11%);
+  --color-paper: oklch(0.955 0.004 275);
+
+  --color-claude: oklch(0.74 0.15 45);
+  --color-claude-deep: oklch(0.5 0.15 42);
+  --color-codex: oklch(0.78 0.12 182);
+  --color-codex-deep: oklch(0.49 0.09 185);
+  --color-ok: oklch(0.78 0.17 152);
+  --color-ok-deep: oklch(0.49 0.14 152);
+  --color-espera: oklch(0.82 0.15 78);
+  --color-parada: oklch(0.6 0.01 260);
+  --color-erro: oklch(0.7 0.2 22);
+  --color-nota: oklch(0.74 0.14 270);
+  --color-lista: oklch(0.8 0.17 135);
+  --color-git: oklch(0.74 0.17 295);
+  --color-sub: oklch(0.74 0.19 335);
+  --color-entrada: oklch(0.72 0.14 240);
+  --color-saida: oklch(0.7 0.18 295);
+  --color-escrita: oklch(0.72 0.18 345);
+  --color-leitura: oklch(0.5 0.02 265);
+
+  --text-display: clamp(46px, 8.2vw, 124px);
+  --text-display--line-height: 0.92;
+  --text-display--letter-spacing: -0.045em;
+  --text-h2: clamp(40px, 6vw, 92px);
+  --text-h2--line-height: 0.95;
+  --text-h2--letter-spacing: -0.04em;
+  --text-lede: clamp(18px, 1.5vw, 21px);
+  --text-lede--line-height: 1.45;
+
+  --ease-suave: cubic-bezier(.2, .8, .2, 1);
+  --ease-mola: cubic-bezier(.34, 1.56, .64, 1);
+}
+
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--color-ink);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+::selection { background: var(--color-espera); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-espera); outline-offset: 3px; }
+.faixa-clara :focus-visible, .faixa-cor :focus-visible { outline-color: var(--color-ink); }
+h1, h2 { text-wrap: balance; }
+p { text-wrap: pretty; }
+
+/* a grade de pontos do canvas */
+.pontos {
+  background-image: radial-gradient(circle at 1px 1px, oklch(1 0 0 / 9%) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+.pontos-tinta {
+  background-image: radial-gradient(circle at 1px 1px, oklch(0 0 0 / 14%) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+
+/* adesivo: borda de papel, sombra macia e um giro pequeno que endireita no hover */
+.adesivo {
+  box-shadow: 0 0 0 5px var(--color-paper), 0 26px 40px -24px #000c;
+  transform: rotate(var(--r, 0deg));
+  transition: transform .4s var(--ease-mola);
+}
+.adesivo-hover:hover { transform: rotate(0deg) translateY(-6px); }
+
+.elevado { box-shadow: 0 24px 40px -20px #000c, inset 0 0 0 1px var(--color-line), inset 0 1px 0 oklch(1 0 0 / 6%); }
+
+.botao { transition: transform .4s var(--ease-mola), background-color .2s; }
+.botao:hover { transform: translateY(-2px) rotate(-1.5deg); }
+.botao:active { transform: translateY(1px) scale(.98); transition-duration: 90ms; }
+
+/* toque: troca o texto que depende de mouse e teclado */
+.so-toque { display: none; }
+@media (hover: none) {
+  .so-toque { display: revert; }
+  .so-mouse { display: none; }
+}
+
+/* ---------- movimento: só onde o produto tem estado vivo ---------- */
+@keyframes respira { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+@keyframes onda { from { transform: scale(1); opacity: .7; } to { transform: scale(2.8); opacity: 0; } }
+/* o anel âmbar pulsa por fora; repete a borda e a sombra porque a animação substitui o box-shadow todo */
+@keyframes anel {
+  from { box-shadow: inset 0 0 0 2px var(--color-espera), 0 24px 40px -20px #000c, 0 0 0 0 color-mix(in oklch, var(--color-espera) 55%, transparent); }
+  to { box-shadow: inset 0 0 0 2px var(--color-espera), 0 24px 40px -20px #000c, 0 0 0 14px transparent; }
+}
+@keyframes cursor-pisca { 50% { opacity: 0; } }
+@keyframes digita { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes surge { from { opacity: 0; transform: translateY(6px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes clique { from { transform: translate(-50%, -50%) scale(.3); opacity: .9; } to { transform: translate(-50%, -50%) scale(1.6); opacity: 0; } }
+@keyframes marquise { to { transform: translateX(-50%); } }
+@keyframes flutua { 0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); } 50% { transform: translateY(-7px) rotate(var(--r, 0deg)); } }
+@keyframes trilha { to { stroke-dashoffset: -28; } }
+@keyframes pacote { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+@keyframes voo { to { stroke-dashoffset: -24; } }
+@keyframes desenha { from { stroke-dashoffset: 200; } to { stroke-dashoffset: 0; } }
+.desenha { animation: desenha 1s var(--ease-suave) both; }
+
+.respira { animation: respira 1.8s ease-in-out infinite; }
+.ponto-onda { position: relative; }
+.ponto-onda::after { content: ''; position: absolute; inset: 0; border-radius: 9999px; background: currentColor; animation: onda 1.6s ease-out infinite; }
+.anel-espera { animation: anel 1.4s ease-out infinite; }
+.caret::after { content: '▍'; margin-left: 2px; animation: cursor-pisca 1s steps(1) infinite; color: var(--color-soft); }
+.linha-nova { animation: digita .55s steps(28, end) both; }
+.surge { animation: surge .45s var(--ease-mola) both; }
+.ping { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; border-radius: 9999px; border: 2px solid var(--color-fg); animation: clique .45s ease-out both; pointer-events: none; }
+.marquise { animation: marquise 70s linear infinite; }
+.marquise-faixa:hover .marquise { animation-play-state: paused; }
+.flutua { animation: flutua var(--d, 5s) ease-in-out infinite; animation-delay: var(--atraso, 0s); }
+.flutua:hover { animation-play-state: paused; }
+.trilha { stroke-dasharray: 6 8; animation: trilha 1.2s linear infinite; }
+.pacote { offset-rotate: 0deg; animation: pacote 2.4s var(--ease-suave) infinite; }
+.voo { stroke-dasharray: 2 10; animation: voo 1.6s linear infinite; }
+
+.tecla { transition: transform 90ms ease-out; }
+.tecla .sombra-tecla { transition: transform 90ms ease-out, opacity 90ms; }
+.tecla.baixo, .tecla:active { transform: translateY(6px); }
+.tecla.baixo .sombra-tecla, .tecla:active .sombra-tecla { transform: scaleX(.92); opacity: .6; }
+
+/* página pausada (rolou para longe) ou pedido do sistema: nada fica rodando */
+[data-parado] *, [data-parado] *::after { animation-play-state: paused !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; }
+}
