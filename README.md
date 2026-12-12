@@ -8,7 +8,7 @@ Os agentes também mexem no canvas sozinhos, pelo MCP `painel`: criam notas e ch
 
 ![Canvas com um terminal do Claude ligado a uma checklist, uma nota, botões rápidos e cronômetro, mais a calculadora e a janela do Git](docs/imagens/canvas.png)
 
-> As capturas usam nomes de sessões e projetos de exemplo.
+> As capturas usam nomes de sessões e projetos de exemplo e o topo no estilo **Pílula flutuante**.
 
 ## O que tem
 
@@ -79,7 +79,9 @@ npm run dev
 
 O terminal mostra o endereço com a chave, por exemplo `http://192.168.0.10:5190/?chave=...`. Em **Configurações > Outros aparelhos** ficam os endereços deste PC (rede local e Tailscale), cada um com o botão de copiar.
 
-**Topo da tela:** as abas, o que está trabalhando e o que espera você (agente pedindo permissão ou tarefa `[validar]`; um clique leva ao canvas), o uso do plano do Claude com a tag do plano (Pro, Max 5x ou Max 20x), o tema e a engrenagem das Configurações. Os filtros de agente e projeto aparecem só em Ao vivo, Uso e Histórico. São seis estilos de topo para escolher em Configurações > Aparência: Clássico, Barra de comando (Ctrl+K), Trilho lateral, Duas linhas, Pílula flutuante e Sala de controle; cada aparelho guarda o seu.
+**Topo da tela:** as abas, o que está trabalhando e o que espera você (agente pedindo permissão ou tarefa `[validar]`; um clique leva ao canvas), o uso do plano do Claude com a tag do plano (Pro, Max 5x ou Max 20x), o tema e a engrenagem das Configurações. Os filtros de agente e projeto aparecem só em Ao vivo, Uso e Histórico. São seis estilos de topo para escolher em Configurações > Aparência; cada aparelho guarda o seu:
+- **Pílula flutuante** (o das capturas): sem barra, três pílulas soltas por cima da página e do canvas. À esquerda a marca e a conexão; no meio as abas, com o funil dos filtros; à direita quem espera você, quem está trabalhando e o anel do plano, que abre um menu com o tema e as Configurações. O canvas usa a tela inteira, por baixo das pílulas.
+- **Clássico**, **Barra de comando** (Ctrl+K), **Trilho lateral**, **Duas linhas** e **Sala de controle** (cada agente aberto vira uma bolinha no topo).
 
 **Configurações** (a engrenagem no topo):
 - **Aparência**: tema claro ou escuro e o estilo do topo, só para este aparelho.
