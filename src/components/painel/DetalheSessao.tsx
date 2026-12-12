@@ -6,9 +6,9 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useJson } from '@/lib/dados'
 import { AGENTES, TIPOS_TOKEN, dataHora, duracao, evento, fmtInteiro, fmtReais, fmtTokens, mistura, nomeModelo, tipoDaFerramenta } from '@/lib/formato'
 import type { Detalhe } from '@/lib/tipos'
-import { AgenteBadge, BarraTokens, HaQuanto, IconeEvento, PontoStatus, StatusBadge } from './comum'
+import { AgenteBadge, BarraTokens, HaQuanto, IconeEvento, IrCanvas, PontoStatus, StatusBadge } from './comum'
 
-export function DetalheSessao({ id, aoFechar, aoAbrir }: { id: string | null; aoFechar: () => void; aoAbrir: (id: string) => void }) {
+export function DetalheSessao({ id, aoFechar, aoAbrir, aoIrCanvas }: { id: string | null; aoFechar: () => void; aoAbrir: (id: string) => void; aoIrCanvas?: (id: string) => void }) {
   const d = useJson<Detalhe>(id ? `/api/sessao/${encodeURIComponent(id)}` : null, 3000)
   const pronto = d && d.id === id
   // servidor ainda não reiniciado (leitor antigo) não manda o resumo: sem ele, a aba Resumo não aparece
@@ -39,6 +39,8 @@ export function DetalheSessao({ id, aoFechar, aoAbrir }: { id: string | null; ao
                   {d.pid && <span className="flex items-center gap-1"><Hash className="size-3.5" />pid {d.pid} · v{d.versao}</span>}
                 </div>
               </SheetDescription>
+              {/* fechada não tem cartão no canvas */}
+              {aoIrCanvas && d.status !== 'fechada' && <div><IrCanvas id={d.id} aoIr={aoIrCanvas} /></div>}
             </SheetHeader>
 
             <div className="grid grid-cols-2 gap-2 px-6 sm:grid-cols-5">

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
-  ArrowRightLeft, Bot, Check, CircleCheck, Copy, GitCommitHorizontal, KeyRound, Monitor, Play, RefreshCw, Server, Smartphone,
+  ArrowRightLeft, Bot, Check, CircleCheck, Copy, GitCommitHorizontal, KeyRound, Monitor, Moon, Palette, Play, RefreshCw, Server, Smartphone, Sun,
   TriangleAlert, UserX, type LucideIcon,
 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Confirmar, type Pergunta } from '@/components/canvas/Confirmar'
 import { COR } from '@/components/canvas/cores'
 import { Atualizar } from '@/components/painel/Atualizar'
+import { ESTILOS, type Estilo } from '@/components/topo/estilos'
 import { copiarTexto } from '@/lib/area'
 import { chaveDoPainel, enviar } from '@/lib/dados'
 import type { EstadoCanvas, Retrato } from '@/lib/tipos'
@@ -19,6 +20,7 @@ import { cn } from '@/lib/utils'
 const MAXIMO = 20000
 
 const SECOES: { id: string; rotulo: string; Icone: LucideIcon }[] = [
+  { id: 'aparencia', rotulo: 'Aparência', Icone: Palette },
   { id: 'servidores', rotulo: 'Servidores', Icone: Server },
   { id: 'aparelhos', rotulo: 'Outros aparelhos', Icone: Smartphone },
   { id: 'regras', rotulo: 'Regras dos agentes', Icone: Bot },
@@ -35,10 +37,14 @@ type Props = {
   atualizacao: Retrato['atualizacao']
   /** abre o canvas com um Claude e o PuTTY da sessão ligados (ou vai até o par que já existe) */
   abrirServidor: (sessao: string) => void
+  estilo: Estilo
+  setEstilo: (e: Estilo) => void
+  tema: string
+  setTema: (t: string) => void
 }
 
-/** Configurações da Colmeia: servidores do PuTTY, endereços para outros aparelhos, regras, contexto e versão. */
-export function Configuracoes({ handoff, atualizacao, abrirServidor }: Props) {
+/** Configurações da Colmeia: aparência, servidores do PuTTY, endereços para outros aparelhos, regras, contexto e versão. */
+export function Configuracoes({ handoff, atualizacao, abrirServidor, estilo, setEstilo, tema, setTema }: Props) {
   const [cfg, setCfg] = useState<Config | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [ativa, setAtiva] = useState(SECOES[0].id)
@@ -72,6 +78,7 @@ export function Configuracoes({ handoff, atualizacao, abrirServidor }: Props) {
 
       <div className="grid min-w-0 gap-6">
         {erro && <p className="text-sm text-destructive">Não deu para ler as configurações: {erro}</p>}
+        <Aparencia estilo={estilo} setEstilo={setEstilo} tema={tema} setTema={setTema} />
         <Servidores abrirServidor={abrirServidor} />
         <Aparelhos enderecos={cfg?.enderecos ?? null} />
         <Regras cfg={cfg} aoSalvar={(regras) => setCfg((c) => (c ? { ...c, regras } : c))} />
@@ -79,6 +86,56 @@ export function Configuracoes({ handoff, atualizacao, abrirServidor }: Props) {
         <Versao versao={cfg?.versao ?? null} atualizacao={atualizacao} carregando={!cfg} />
       </div>
     </div>
+  )
+}
+
+/** Desenho pequeno de cada estilo do topo: onde ficam as abas e o estado. */
+function Miniatura({ estilo }: { estilo: Estilo }) {
+  const barra = 'absolute rounded-[3px] bg-foreground/25'
+  const ponto = (cor: string, x: number) => <span key={x} className="absolute top-[7px] size-2 rounded-full ring-1" style={{ left: x, background: `color-mix(in oklch, ${cor} 35%, transparent)`, color: cor, boxShadow: `0 0 0 1.5px ${cor}` }} />
+  return (
+    <div className="relative h-16 overflow-hidden rounded-md border border-border/70 bg-background">
+      {estilo === 'classico' && <><span className="absolute inset-x-0 top-0 h-[18px] border-b border-border bg-muted/60" /><span className={cn(barra, 'top-[7px] left-2 h-1 w-14')} /><span className={cn(barra, 'top-[7px] right-2 h-1 w-6')} /></>}
+      {estilo === 'comando' && <><span className="absolute inset-x-0 top-0 h-[18px] border-b border-border bg-muted/60" /><span className={cn(barra, 'top-[7px] left-2 h-1 w-6')} /><span className="absolute top-[4px] left-1/2 h-2.5 w-16 -translate-x-1/2 rounded-sm border border-foreground/30" /></>}
+      {estilo === 'trilho' && <><span className="absolute inset-y-0 left-0 w-5 border-r border-border bg-muted/60" />{[0, 1, 2, 3].map((i) => <span key={i} className={cn(barra, 'left-[6px] size-2')} style={{ top: 6 + i * 11 }} />)}</>}
+      {estilo === 'duas' && <><span className="absolute inset-x-0 top-0 h-[16px] bg-muted/60" /><span className="absolute inset-x-0 top-[16px] h-[10px] border-y border-border bg-muted" /><span className={cn(barra, 'top-[6px] left-2 h-1 w-14')} /><span className="absolute top-[19px] left-2 h-1 w-10 rounded-[3px]" style={{ background: 'var(--ok)' }} /><span className="absolute top-[19px] left-14 h-1 w-6 rounded-[3px]" style={{ background: 'var(--espera)' }} /></>}
+      {estilo === 'pilula' && <>{[[6, 14], [38, 34], [86, 18]].map(([x, w]) => <span key={x} className="absolute top-[5px] h-2.5 rounded-full border border-foreground/30 bg-muted" style={{ left: `${x}%`, width: `${w}%` }} />)}</>}
+      {estilo === 'sala' && <><span className="absolute inset-x-0 top-0 h-[20px] border-b border-border bg-muted/60" /><span className={cn(barra, 'top-[8px] left-2 h-1 w-6')} />{ponto('var(--ok)', 50)}{ponto('var(--espera)', 62)}{ponto('var(--ok)', 74)}{ponto('var(--fechada)', 86)}</>}
+      <span className="absolute right-2 bottom-2 left-2 grid grid-cols-3 gap-1" style={estilo === 'trilho' ? { left: 28 } : undefined}>{[0, 1, 2].map((i) => <span key={i} className="h-4 rounded-sm bg-muted" />)}</span>
+    </div>
+  )
+}
+
+function Aparencia({ estilo, setEstilo, tema, setTema }: { estilo: Estilo; setEstilo: (e: Estilo) => void; tema: string; setTema: (t: string) => void }) {
+  return (
+    <Secao id="aparencia" Icone={Palette} titulo="Aparência"
+      descricao="O tema e o estilo da barra de cima. Vale só para este aparelho: cada PC ou celular escolhe o seu.">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-sm font-medium">Tema</span>
+        <div className="flex rounded-lg bg-muted p-[3px] text-sm" role="radiogroup" aria-label="Tema">
+          {([['dark', 'Escuro', Moon], ['light', 'Claro', Sun]] as const).map(([v, r, Icone]) => (
+            <button key={v} type="button" role="radio" aria-checked={tema === v} onClick={() => setTema(v)}
+              className={cn('flex h-7 items-center gap-1.5 rounded-md px-3 font-medium transition-colors', tema === v ? 'bg-background shadow-sm dark:bg-input/40' : 'text-muted-foreground hover:text-foreground')}>
+              <Icone className="size-3.5" />{r}
+            </button>
+          ))}
+        </div>
+      </div>
+      <span className="text-sm font-medium">Barra de cima</span>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" role="radiogroup" aria-label="Estilo da barra de cima">
+        {ESTILOS.map((e) => {
+          const ativo = e.id === estilo
+          return (
+            <button key={e.id} type="button" role="radio" aria-checked={ativo} onClick={() => setEstilo(e.id)}
+              className={cn('grid gap-2.5 rounded-xl border p-3 text-left transition-colors', ativo ? 'border-foreground/70 bg-muted/50 ring-1 ring-foreground/40' : 'border-border hover:bg-muted/40')}>
+              <Miniatura estilo={e.id} />
+              <span className="flex items-center gap-2 text-sm font-medium">{e.nome}{ativo && <Check className="ml-auto size-4" />}</span>
+              <span className="text-xs leading-snug text-muted-foreground">{e.ideia}</span>
+            </button>
+          )
+        })}
+      </div>
+    </Secao>
   )
 }
 

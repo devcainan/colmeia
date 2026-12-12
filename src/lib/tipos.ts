@@ -128,6 +128,8 @@ export interface PlanoClaude {
   limites: { nome: string; pct: number; renova: number | null }[]
   pedidos24h?: number | null
   sessoes24h?: number | null
+  /** "Pro", "Max 5x"... do login do Claude */
+  tipo?: string | null
   erro?: string
   em: number
 }

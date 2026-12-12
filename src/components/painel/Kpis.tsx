@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/utils'
 import { fmtInteiro, fmtReais, fmtTokens } from '@/lib/formato'
 import type { Retrato } from '@/lib/tipos'
-import { Numero } from './comum'
+import { Numero, TagPlano } from './comum'
 
 const fmtBRL = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: v < 100 ? 2 : 0, maximumFractionDigits: v < 100 ? 2 : 0 })}`
 
@@ -14,6 +14,7 @@ interface Item {
   formatar: (n: number) => string
   detalhe: string
   vivo?: boolean
+  tag?: string | null
   dica?: React.ReactNode
 }
 
@@ -25,7 +26,7 @@ function planoClaude(dados: Retrato): Item {
   const sessao = p?.limites.find((l) => l.nome.startsWith('Sessão'))
   const semana = p?.limites.find((l) => l.nome === 'Semana, todos os modelos')
   return {
-    rotulo: 'Plano do Claude', valor: sessao?.pct ?? 0, formatar: (n) => (p?.limites.length ? `${Math.round(n)}%` : '-'),
+    rotulo: 'Plano do Claude', tag: p?.tipo, valor: sessao?.pct ?? 0, formatar: (n) => (p?.limites.length ? `${Math.round(n)}%` : '-'),
     detalhe: !p ? 'lendo o /usage…' : p.erro && !p.limites.length ? p.erro : `sessão${sessao?.renova ? ` até ${hora(sessao.renova)}` : ''}${semana ? ` · semana ${semana.pct}%` : ''}`,
     dica: p?.limites.length ? (
       <>
@@ -75,6 +76,7 @@ export function Kpis({ dados }: { dados: Retrato }) {
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
               {it.vivo && <span className="ponto-vivo size-1.5 rounded-full" style={{ color: 'var(--ok)', background: 'var(--ok)' }} />}
               {it.rotulo}
+              <TagPlano tipo={it.tag} />
             </span>
             <Numero valor={it.valor} formatar={it.formatar} className="font-mono text-2xl font-medium tracking-tight" />
             <span className="truncate text-[11px] text-muted-foreground">{it.detalhe}</span>

@@ -4,15 +4,17 @@
 
 Os agentes também mexem no canvas sozinhos, pelo MCP `painel`: criam notas e checklists, marcam itens, abrem a janela do Git antes de um deploy e abrem terminais trabalhadores ligados a eles.
 
+**Instalar no Windows** (PowerShell): `irm https://raw.githubusercontent.com/devcainan/colmeia/main/install.ps1 | iex` · Página do projeto: [devcainan.github.io/colmeia](https://devcainan.github.io/colmeia/)
+
 ![Canvas com um terminal do Claude ligado a uma checklist, uma nota, botões rápidos e cronômetro, mais a calculadora e a janela do Git](docs/imagens/canvas.png)
 
 > As capturas usam nomes de sessões e projetos de exemplo.
 
 ## O que tem
 
-### Ao vivo
+### Ao vivo (Sala de controle)
 
-Sessões abertas, o que cada uma está fazendo agora, contexto usado, uso do dia em reais, tokens, subagentes e as checklists de cada agente sendo marcadas em tempo real.
+Um bloco grande por sessão aberta, com **quem espera você primeiro**: a faixa de cima diz o estado (trabalhando, esperando você e por quê: permissão, pergunta ou tarefa `[validar]`), o bloco mostra o que ela está fazendo agora, o uso do plano, o gasto do dia e os subagentes. Cada sessão tem **Ver no canvas**, que abre o canvas já centrado nela. No alto ficam o plano do Claude num anel grande (com a tag Pro ou Max), o gasto do dia e os contadores; embaixo, as sessões fechadas nas últimas 24 h, a atividade ao vivo e as checklists de cada agente sendo marcadas em tempo real.
 
 ![Aba Ao vivo](docs/imagens/ao-vivo.png)
 
@@ -32,7 +34,7 @@ Sessões abertas, o que cada uma está fazendo agora, contexto usado, uso do dia
 - **Ir até o agente**: o botão de mira no dock lista os agentes e leva a visão até o frame de cada um. Tab vai ao próximo, Shift+Tab ao anterior e, segurando Tab, as setas andam só entre os que estão trabalhando. Com um terminal selecionado, o Tab fica com ele.
 - **Janela do Git**: branch, à frente/atrás, arquivos alterados, últimos commits e um terminal na pasta.
 - **Líder e trabalhadores**: o líder abre trabalhadores ligados a ele, espera, lê a tela de cada um e junta o resultado.
-- **Subagentes** aparecem embaixo da sessão ou do terminal que os abriu e seguem junto quando ele é movido.
+- **Subagentes** aparecem embaixo da sessão ou do terminal que os abriu e seguem junto quando ele é movido. Clique duplo num subagente abre o detalhe dele.
 - **Migrar**: sessões abertas fora do painel são fechadas e retomadas dentro do canvas (`claude --resume`), continuando do ponto onde estavam.
 - **Reabre sozinho**: ao reiniciar o painel, os terminais voltam e quem estava trabalhando recebe o pedido de continuar.
 - **Passagem de contexto**: um Claude que passa do limite (350 mil tokens por padrão, ajustável em Configurações) escreve um resumo e continua num chat novo, no mesmo nó.
@@ -48,13 +50,25 @@ Janela de contexto por sessão, divisão do uso entre Claude e Codex, limite do 
 
 ### Histórico
 
-Todas as sessões do período com busca por título, projeto, modelo, branch ou pedido, e ordenação por recentes, mais uso, mais tokens ou mais longas.
+Uma caixa de entrada: a lista das sessões do período à esquerda (busca por título, projeto, branch ou pedido, e os filtros de agente e projeto do topo) e, à direita, tudo da sessão escolhida, com **Ver no canvas**.
+
+**Excluir sessão** (no Ao vivo, no Histórico e no detalhe, só para sessão fechada): a conversa, os subagentes e os dados dela vão para a Lixeira do Windows, de onde dá para recuperar.
 
 ![Aba Histórico](docs/imagens/historico.png)
 
 ## Rodar
 
 Feito e testado no Windows 10 com Node 24, Claude Code e Codex instalados.
+
+**Com o instalador** (Windows 10 ou 11), num PowerShell:
+
+```
+irm https://raw.githubusercontent.com/devcainan/colmeia/main/install.ps1 | iex
+```
+
+Ele instala o Git e o Node 22+ pelo winget se faltarem, clona em `%USERPROFILE%\colmeia` (mude com `$env:COLMEIA_PASTA`), roda o `npm install`, põe a Colmeia para subir sozinha quando você entra no Windows e abre o navegador já com a chave. Rodar de novo atualiza a pasta sem apagar nada. Para só instalar, sem ligar a partida: `$env:COLMEIA_SEM_PARTIDA='1'` antes. macOS e Linux ainda não têm instalador.
+
+**À mão:**
 
 ```
 git clone https://github.com/devcainan/colmeia.git
@@ -65,9 +79,10 @@ npm run dev
 
 O terminal mostra o endereço com a chave, por exemplo `http://192.168.0.10:5190/?chave=...`. Em **Configurações > Outros aparelhos** ficam os endereços deste PC (rede local e Tailscale), cada um com o botão de copiar.
 
-**Topo da tela:** as abas, o que está trabalhando e o que espera você (agente pedindo permissão ou tarefa `[validar]`; um clique leva ao canvas), o uso da sessão do plano do Claude, o tema e a engrenagem das Configurações. Os filtros de agente e projeto aparecem só em Ao vivo, Uso e Histórico.
+**Topo da tela:** as abas, o que está trabalhando e o que espera você (agente pedindo permissão ou tarefa `[validar]`; um clique leva ao canvas), o uso do plano do Claude com a tag do plano (Pro, Max 5x ou Max 20x), o tema e a engrenagem das Configurações. Os filtros de agente e projeto aparecem só em Ao vivo, Uso e Histórico. São seis estilos de topo para escolher em Configurações > Aparência: Clássico, Barra de comando (Ctrl+K), Trilho lateral, Duas linhas, Pílula flutuante e Sala de controle; cada aparelho guarda o seu.
 
 **Configurações** (a engrenagem no topo):
+- **Aparência**: tema claro ou escuro e o estilo do topo, só para este aparelho.
 - **Servidores**: as sessões salvas no PuTTY, quais já entram sem senha e com que login. Cada uma tem *Abrir no canvas* (um Claude com o PuTTY ligado, ou vai até o par que já existe), *Atalho* (cria o atalho na Área de Trabalho) e *Esquecer o login* (volta a pedir senha). Também mostra a chave SSH deste PC, para liberar à mão em outro servidor.
 - **Outros aparelhos**: os endereços com a chave, para copiar.
 - **Regras dos agentes** e **Passagem de contexto**: como antes.
@@ -123,14 +138,15 @@ Como no n8n: a cópia é um JSON que só a Colmeia lê, levado pela área de tra
 | Sessões abertas do Claude | `~/.claude/sessions/<pid>.json` (status `busy`/`idle`, pid vivo) |
 | Conversas do Claude | `~/.claude/projects/<proj>/<id>.jsonl` e `<id>/subagents/agent-*.jsonl` |
 | Conversas do Codex | `~/.codex/sessions/AAAA/MM/DD/rollout-*.jsonl` e `~/.codex/session_index.jsonl` |
-| Limites do plano do Claude | `claude -p /usage` a cada 3 minutos, numa pasta própria; a conversa gravada é apagada |
+| Limites do plano do Claude | `claude -p /usage` a cada 3 minutos, numa pasta própria (a conversa gravada é apagada). Desde o Claude Code 2.1.345 ele não traz mais as porcentagens: aí valem os `rate_limits` do status line dos Claude abertos pela Colmeia (sessão de 5 h e semana; só Pro e Max, depois da primeira resposta). Quem já tem um status line seu continua com o dele, e a Colmeia não liga o dela |
+| Tipo do plano (Pro, Max) | `~/.claude.json` (`oauthAccount`); nenhum token é lido |
 
 - Tokens do Claude: `message.usage` contado uma vez por `message.id`, porque a mesma resposta vem em várias linhas.
 - Tokens do Codex: `token_count.total_token_usage` acumulado; o cache lido é descontado da entrada.
 - Um fork do Codex começa com o histórico do pai copiado. O leitor ignora esse trecho até a thread própria começar (`thread_settings_applied`).
 - Status do Codex é deduzido: tarefa começada e não terminada, com o arquivo mexido há menos de 10 min, conta como trabalhando.
 - A leitura é incremental: cada arquivo é lido só do ponto onde parou. Os 30 dias (cerca de 1,2 GB) levam uns 5 s na primeira vez.
-- O painel nunca escreve na conversa do Claude Code nem intercepta mensagens; os terminais do canvas são processos próprios dele.
+- O painel nunca escreve na conversa do Claude Code nem intercepta mensagens; os terminais do canvas são processos próprios dele. A única exceção é **Excluir sessão**, quando você pede: os arquivos daquela sessão vão para a Lixeira.
 
 ## Custo estimado
 
@@ -146,6 +162,7 @@ Como no n8n: a cópia é um JSON que só a Colmeia lê, levado pela área de tra
 - `servidor/plugin.mjs`: rotas `/api/*` e SSE (`/api/eventos`) dentro do próprio Vite.
 - `servidor/terminais.mjs`: terminais (node-pty + xterm headless), WebSocket, blocos, ligações, formas, Git e passagem de contexto. Estado do canvas em `.canvas.json`.
 - `servidor/widgets.mjs`: widgets do canvas (deploy pelo GitHub Actions com a credencial do Git Credential Manager em memória, produção, botões e cronômetro).
-- `servidor/uso-plano.mjs`: limites do `/usage` do Claude Code.
+- `servidor/uso-plano.mjs` e `servidor/status-plano.mjs`: limites do plano do Claude (status line e `/usage`).
+- `install.ps1`: instalador do Windows. `site/`: a página do projeto (GitHub Pages).
 - `servidor/mcp.mjs` e `servidor/equipe.mjs`: MCP `painel` e linha de comando do líder.
 - `src/`: React 19, Tailwind 4, shadcn, React Flow (`@xyflow/react`), xterm.js, `motion` e Recharts.

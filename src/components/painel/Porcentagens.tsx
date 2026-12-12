@@ -2,6 +2,7 @@ import { motion } from 'motion/react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { AGENTES, TIPOS_TOKEN, corContexto, corDoModelo, fmtPct, fmtReais, fmtTokens, nomeModelo } from '@/lib/formato'
 import type { Retrato } from '@/lib/tipos'
+import { TagPlano } from './comum'
 
 interface Parte { valor: number; cor: string }
 
@@ -50,7 +51,7 @@ function Barra({ rotulo, pct, cor, valor }: { rotulo: string; pct: number; cor: 
   )
 }
 
-function Bloco({ titulo, descricao, children }: { titulo: string; descricao: string; children: React.ReactNode }) {
+function Bloco({ titulo, descricao, children }: { titulo: React.ReactNode; descricao: string; children: React.ReactNode }) {
   return (
     <Card className="gap-4 py-5">
       <CardHeader className="px-5">
@@ -106,7 +107,7 @@ export function Porcentagens({ dados }: { dados: Retrato }) {
         ) : <p className="text-xs text-muted-foreground">O Codex ainda não informou o limite.</p>}
       </Bloco>
 
-      <Bloco titulo="Limites do plano do Claude" descricao="Os mesmos números do /usage do Claude Code, lidos a cada 3 minutos">
+      <Bloco titulo={<span className="flex items-center gap-2">Limites do plano do Claude<TagPlano tipo={dados.planoClaude?.tipo} /></span>} descricao="Os mesmos números do /usage do Claude Code, lidos a cada 3 minutos">
         {!dados.planoClaude && <p className="text-xs text-muted-foreground">Lendo o /usage…</p>}
         {dados.planoClaude?.erro && !dados.planoClaude.limites.length && <p className="text-xs text-destructive">{dados.planoClaude.erro}</p>}
         {dados.planoClaude?.limites.map((l) => (

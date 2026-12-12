@@ -412,9 +412,9 @@ function Desenhar({ ferramenta, cor, espessura, opacidade, aoCriar }: {
 
 // ---------- canvas ----------
 
-type Props = { canvas: EstadoCanvas; sessoes: Sessao[]; visiveis: Sessao[]; tema: string; aoAbrir: (id: string) => void }
+type Props = { canvas: EstadoCanvas; sessoes: Sessao[]; visiveis: Sessao[]; tema: string; aoAbrir: (id: string) => void; foco?: string | null; aoFocar?: () => void }
 
-function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
+function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Props) {
   const [nos, setNos] = useState<Node[]>([])
   const [mostrarFora, setMostrarFora] = useState(() => lerLocal('canvas-fora', '1') !== '0')
   const [ampliado, setAmpliado] = useState<string | null>(null)
@@ -644,6 +644,15 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir }: Props) {
   useEffect(() => {
     if (primeiraVez.current && nos.length) { primeiraVez.current = false; requestAnimationFrame(() => void fitView({ maxZoom: 0.9, padding: 0.12 })) }
   }, [nos.length, fitView])
+
+  // "Ver no canvas" (Ao vivo, Histórico, detalhe): centra no cartão da sessão. Vem depois do ajuste acima, que roda antes
+  useEffect(() => {
+    if (!foco || !nos.length) return
+    const t = canvas.terminais.find((x) => x.sessao === foco)
+    const alvo = [t && `t:${t.id}`, `s:${foco}`, `sub:${foco}`].find((k) => k && nos.some((n) => n.id === k))
+    aoFocar?.()
+    if (alvo) requestAnimationFrame(() => void fitView({ nodes: [{ id: alvo }], padding: 0.3, maxZoom: 1, duration: 400 }))
+  }, [foco, nos, canvas.terminais, fitView, aoFocar])
 
   // centro de cada nó: a ligação sai do lado virado para o outro
   const centros = useMemo(() => new Map(nos.map((n) => [n.id, n.position.x + (((n.width as number) || n.measured?.width || 300) / 2)])), [nos])

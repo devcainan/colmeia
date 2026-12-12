@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
+import fs from 'node:fs'
 import os from 'node:os'
 import { extrasDoAgente, LIBERADAS, EQUIPE, pedidoColado, pastaOuReserva, lerSessoesPutty, criar, comandoPutty } from './terminais.mjs'
 
@@ -80,3 +81,19 @@ test('com acesso guardado, o PuTTY entra com a chave e o login, que também vão
   assert.equal(c.env.PUTTY_CHAVE, 'C:/x/colmeia.ppk')
 })
 
+
+test('claude ganha o status line dos limites só quando a pessoa não tem um', () => {
+  const antes = { USERPROFILE: process.env.USERPROFILE, HOME: process.env.HOME }
+  const casa = fs.mkdtempSync(path.join(os.tmpdir(), 'colmeia-casa-'))
+  process.env.USERPROFILE = process.env.HOME = casa
+  try {
+    const sem = extrasDoAgente('claude', 'x').find((s) => s.startsWith('--settings='))
+    assert.ok(JSON.parse(sem.slice('--settings='.length)).statusLine.command.includes('status-plano.mjs'))
+    fs.mkdirSync(path.join(casa, '.claude'))
+    fs.writeFileSync(path.join(casa, '.claude', 'settings.json'), JSON.stringify({ statusLine: { type: 'command', command: 'meu' } }))
+    assert.equal(extrasDoAgente('claude', 'x').some((s) => s.startsWith('--settings=')), false)
+  } finally {
+    Object.assign(process.env, antes)
+    fs.rmSync(casa, { recursive: true, force: true })
+  }
+})

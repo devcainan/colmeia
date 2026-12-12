@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import os from 'node:os'
-import { iniciar, retrato, historico, detalhe, aoMudar, sessaoPorPid, sessaoAberta, continuacao } from './leitor.mjs'
+import { iniciar, retrato, historico, detalhe, aoMudar, sessaoPorPid, sessaoAberta, continuacao, excluirSessao } from './leitor.mjs'
 import * as T from './terminais.mjs'
 import * as W from './widgets.mjs'
 import { gerarHandoff } from './handoff.mjs'
@@ -162,6 +162,9 @@ async function rotasTerminais(req, res, u) {
       return json(res, { regras: T.regrasAtuais(), padrao: T.REGRAS_PADRAO, personalizadas: T.regrasAtuais() !== T.REGRAS_PADRAO, enderecos: enderecosDaRede(), versao: await versaoAtual() })
     }
     if (u.pathname === '/api/config/conferir' && req.method === 'POST') return json(res, { atualizacao: await conferirAgora(T.avisarJa) })
+    // excluir sessão fechada: a conversa e os dados dela vão para a Lixeira
+    const sx = u.pathname.match(/^\/api\/sessoes\/([\w-]+)$/)
+    if (sx && req.method === 'DELETE') return json(res, await excluirSessao(sx[1]))
     if (u.pathname === '/api/config' && req.method === 'PUT') { T.salvarRegras((await lerCorpo(req)).regras ?? null); return json(res, { ok: true }) }
     if (u.pathname === '/api/canvas' && req.method === 'PUT') { T.salvarCanvas(await lerCorpo(req)); return json(res, { ok: true }) }
     if (m && !m[2] && req.method === 'DELETE') return T.fechar(m[1]) ? json(res, { ok: true }) : json(res, { erro: 'terminal não encontrado' }, 404)
@@ -198,7 +201,7 @@ function rotas(chave) {
     if (!req.url?.startsWith('/api/')) return next()
     const u = new URL(req.url, 'http://painel')
     const comChave = u.searchParams.get('chave') === chave
-    if (/^\/api\/(terminais|lider|canvas|blocos|ligacoes|formas|migrar|widgets|donos|atualizar|config|handoff|putty|transcrever)/.test(u.pathname)) {
+    if (/^\/api\/(terminais|lider|canvas|blocos|ligacoes|formas|migrar|widgets|donos|atualizar|config|handoff|putty|transcrever|sessoes)/.test(u.pathname)) {
       if (!comChave) return json(res, { erro: 'chave inválida' }, 401)
       // criar, apagar, ligar e desfazer aparecem na hora nos navegadores (antes esperavam o lote de 0,7 s)
       return rotasTerminais(req, res, u).finally(() => { if (req.method !== 'GET') T.avisarJa() })

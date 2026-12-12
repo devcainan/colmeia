@@ -22,6 +22,11 @@ export const EQUIPE = path.join(DIR, 'equipe.mjs').replace(/\\/g, '/')
 // junto do .canvas.json: a Colmeia de teste (outra pasta) não pisa nas regras da de verdade
 const ARQ_REGRAS = path.join(DIR, '..', '.regras.md')
 const MCP = path.join(DIR, 'mcp.mjs').replace(/\\/g, '/')
+const STATUS = path.join(DIR, 'status-plano.mjs').replace(/\\/g, '/')
+// o --settings passa por cima do status line da pessoa: o nosso (que lê os limites do plano) só entra quando ela não tem um
+function temStatusLine() {
+  try { return !!JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', 'settings.json'), 'utf8')).statusLine } catch { return false }
+}
 export const REGRAS_PADRAO = fs.readFileSync(path.join(DIR, 'regras-padrao.md'), 'utf8')
 // ferramentas do painel que só mexem no canvas: sem pedir permissão. As que mexem em outros terminais continuam pedindo.
 export const LIBERADAS = ['criar_nota', 'editar_nota', 'criar_checklist', 'adicionar_itens', 'marcar_item', 'ver_canvas', 'ver_imagens', 'abrir_git', 'abrir_pagina', 'mostrar_video']
@@ -89,6 +94,7 @@ export function extrasDoAgente(tipo, regras) {
     `--mcp-config=${JSON.stringify({ mcpServers: { painel: { command: process.execPath, args: [MCP] } } })}`,
     '--append-system-prompt-file', ARQ_REGRAS,
     `--allowedTools=${[`Bash(node ${EQUIPE}:*)`, ...LIBERADAS.map((n) => `mcp__painel__${n}`)].join(',')}`,
+    ...(temStatusLine() ? [] : [`--settings=${JSON.stringify({ statusLine: { type: 'command', command: `"${process.execPath.replace(/\\/g, '/')}" "${STATUS}"` } })}`]),
   ]
 }
 

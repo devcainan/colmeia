@@ -3,10 +3,11 @@ import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Confirmar, type Pergunta } from '@/components/canvas/Confirmar'
 import { enviar } from '@/lib/dados'
+import { cn } from '@/lib/utils'
 import type { Retrato } from '@/lib/tipos'
 
 /** Aparece quando o GitHub tem versão nova: puxa, instala o que mudou e reinicia o painel. */
-export function Atualizar({ a }: { a: NonNullable<Retrato['atualizacao']> }) {
+export function Atualizar({ a, soIcone, className }: { a: NonNullable<Retrato['atualizacao']>; soIcone?: boolean; className?: string }) {
   const [pergunta, setPergunta] = useState<Pergunta | null>(null)
   const [indo, setIndo] = useState(false)
   const novidade = `${a.atras === 1 ? '1 atualização' : `${a.atras} atualizações`} no GitHub: ${a.titulo}`
@@ -27,9 +28,9 @@ export function Atualizar({ a }: { a: NonNullable<Retrato['atualizacao']> }) {
 
   return (
     <>
-      <Button size="sm" className="ml-auto shrink-0 md:ml-0" disabled={indo} title={novidade}
+      <Button size={soIcone ? 'icon-sm' : 'sm'} className={cn('shrink-0', className)} disabled={indo} title={novidade} aria-label="Atualizar a Colmeia"
         onClick={() => perguntar('Atualizar a Colmeia?', [novidade, 'O painel reinicia: os terminais reabrem sozinhos e quem estava trabalhando continua de onde parou.'], 'Atualizar')}>
-        <Download />{indo ? 'Atualizando…' : 'Atualizar'}
+        <Download />{!soIcone && (indo ? 'Atualizando…' : 'Atualizar')}
       </Button>
       {pergunta && <Confirmar pergunta={pergunta} />}
     </>

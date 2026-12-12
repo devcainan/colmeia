@@ -48,7 +48,7 @@ function Casca({ id, w, selected, ajustes, children, direita }: {
   const IconeW = ICONE_WIDGET[w.tipo]
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-xl border-2 bg-card shadow-md" style={{ borderColor: mistura(cor, selected ? 90 : 50) }}>
-      <Redimensionar id={id} visivel={selected} minW={220} minH={140} />
+      <Redimensionar id={id} visivel={selected} sempre minW={220} minH={140} />
       <header className="alca flex cursor-grab items-center gap-2 px-3 py-2" style={{ background: mistura(cor, 14) }}>
         <IconeW className="size-3.5 shrink-0" style={{ color: cor }} />
         <Titulo no={id} valor={w.titulo} className="text-xs font-medium" aoSalvar={(v) => void mudar(w.id, { titulo: v })} />

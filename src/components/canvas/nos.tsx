@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, memo, useContext, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Handle, NodeResizer, Position, useStore, type Node, type NodeProps } from '@xyflow/react'
 import { ArrowDown, ArrowUp, Bot, Check, Circle, CircleCheck, CircleDot, ExternalLink, Eye, Film, Globe, ListChecks, Maximize2, MousePointerClick, Network, Plus, RotateCcw, RotateCw, Search, Send, StickyNote, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -82,12 +82,16 @@ function Baixo({ cor }: { cor: string }) {
   return <Handle id="baixo" type="source" position={Position.Bottom} isConnectable={false} className="!size-2 !min-h-0 !min-w-0 !border-none" style={{ background: cor }} />
 }
 
-export function Redimensionar({ id, visivel, minW, minH, proporcao, alcas }: { id: string; visivel: boolean; minW: number; minH: number; proporcao?: boolean; alcas?: string }) {
+/** visivel = selecionado (mostra a borda fina); sempre = bordas e cantos pegam mesmo sem selecionar (nós grandes). */
+export function Redimensionar({ id, visivel, sempre, minW, minH, proporcao, alcas }: { id: string; visivel: boolean; sempre?: boolean; minW: number; minH: number; proporcao?: boolean; alcas?: string }) {
   const { redimensionar, inicioRedimensionar } = useContext(Acoes)
+  // a área de pegar tem o mesmo tamanho na tela em qualquer zoom: o CSS (index.css) divide pelo --zoom
+  const zoom = useStore((s) => s.transform[2])
+  const estilo = { '--zoom': zoom } as CSSProperties
   return (
-    // selecionado: só uma borda fina; os cantos continuam puxando para redimensionar, mas sem bolinha à vista
-    <NodeResizer isVisible={visivel} minWidth={minW} minHeight={minH} keepAspectRatio={proporcao} lineClassName="!border-selecao"
-      handleClassName={cn('!size-3 !rounded-none !border-none !bg-transparent', alcas)}
+    // sem bolinha à vista: as alças são transparentes; selecionado, a borda ganha a linha fina
+    <NodeResizer isVisible={visivel || !!sempre} minWidth={minW} minHeight={minH} keepAspectRatio={proporcao} lineClassName={visivel ? 'redim-sel' : undefined}
+      lineStyle={estilo} handleStyle={estilo} handleClassName={cn('!rounded-none !border-none !bg-transparent', alcas)}
       onResizeStart={() => inicioRedimensionar()} onResizeEnd={(_, p) => redimensionar(id, { x: p.x, y: p.y, w: p.width, h: p.height })} />
   )
 }
@@ -183,7 +187,7 @@ export const NoTerminal = memo(function NoTerminal({ id, data, selected }: NodeP
     <div {...acop.props} className={cn('flex h-full w-full flex-col overflow-hidden rounded-xl border-2 bg-card shadow-lg', selected && 'shadow-2xl', t.status === 'trabalhando' && 'borda-viva')}
       style={{ borderColor: mistura(cor, selected ? 90 : 55) }}>
       <Encaixe ativo={acop.ativo} />
-      <Redimensionar id={id} visivel={selected} minW={380} minH={280} />
+      <Redimensionar id={id} visivel={selected} sempre minW={380} minH={280} />
       <Lados cor={cor} />
       <Cima cor={cor} />
       <Baixo cor={cor} />
@@ -241,7 +245,8 @@ export const NoSessao = memo(function NoSessao({ id, data }: NodeProps<Node<Dado
   const acop = useAcoplamento(id)
   return (
     <div {...acop.props} onDoubleClick={() => abrirSessao(s.id)}
-      className={cn('grid h-full w-full content-start gap-2 rounded-xl border-2 border-dashed bg-card/85 p-3 shadow-sm backdrop-blur', s.status === 'trabalhando' && 'borda-viva')}
+      // coluna presa na largura do cartão: sem isso o texto longo do "fazendo" alargava a coluna e tudo passava da borda direita
+      className={cn('grid h-full w-full grid-cols-[minmax(0,1fr)] content-start gap-2 rounded-xl border-2 border-dashed bg-card/85 p-3 shadow-sm backdrop-blur', s.status === 'trabalhando' && 'borda-viva')}
       style={{ borderColor: mistura(cor, 45) }}>
       <Encaixe ativo={acop.ativo} />
       <Lados cor={cor} />
@@ -291,8 +296,8 @@ export const NoSubagente = memo(function NoSubagente({ data }: NodeProps<Node<Da
   const linha = st === 'espera' ? <span style={{ color: 'var(--espera)' }}>esperando {/permiss/i.test(sub.esperando || '') ? 'permissão' : 'resposta'}</span>
     : st === 'trabalhando' ? [tempo, sub.total && fmtTokens(sub.total)].filter(Boolean).join(' · ')
     : st === 'parada' ? (sessao ? 'sessão parada' : `parado ${haQuanto(sub.ultima, agora)}`) : null
+  const agoraTxt = st === 'trabalhando' ? sub.fazendo : null
   const detalhes = ([
-    sub.fazendo && st === 'trabalhando' ? ['Agora', sub.fazendo] : null,
     [sessao ? 'Agente · modelo' : 'Tipo · modelo', [sessao ? `${AGENTES[agente].rotulo} (sessão de fora)` : sub.nome || 'subagente', sub.modelo && nomeModelo(sub.modelo)].filter(Boolean).join(' · ')],
     ['Tempo · tokens', `${tempo || '-'} · ${fmtTokens(sub.total)}`],
     ['Custo', fmtReais(sub.custo)],
@@ -300,8 +305,10 @@ export const NoSubagente = memo(function NoSubagente({ data }: NodeProps<Node<Da
   return (
     <Tooltip>
       <TooltipTrigger asChild>
+        {/* nopan: o subagente não é arrastável, então o React Flow não põe essa classe sozinho; sem ela o zoom do
+            d3 pega o clique duplo e para o evento, e o detalhe nunca abria */}
         <div onDoubleClick={() => abrirSessao(sub.id)}
-          className={cn('mx-auto flex h-full w-fit max-w-full items-center gap-2 rounded-full border bg-card pl-[5px] pr-3 shadow-md', fim && 'opacity-45', st === 'parada' && 'opacity-70')}
+          className={cn('nopan mx-auto flex h-full w-fit max-w-full items-center gap-2 rounded-full border bg-card pl-[5px] pr-3 shadow-md', fim && 'opacity-45', st === 'parada' && 'opacity-70')}
           style={st === 'espera' ? { borderColor: 'var(--espera)', background: opaco('var(--espera)', 10) } : undefined}>
           <Cima cor={anel} />
           <span className={cn('anel-sub relative grid size-[30px] shrink-0 place-items-center rounded-full', st === 'trabalhando' && 'girando')}
@@ -314,10 +321,12 @@ export const NoSubagente = memo(function NoSubagente({ data }: NodeProps<Node<Da
           </span>
         </div>
       </TooltipTrigger>
-      <TooltipContent side="bottom" sideOffset={8} className="grid w-72 gap-1 text-xs">
-        <p className="mb-0.5 font-medium">{titulo}</p>
-        {detalhes.map(([r, v]) => <div key={r} className="flex justify-between gap-4"><span className="shrink-0 opacity-60">{r}</span><span className="truncate">{v}</span></div>)}
-        <p className="mt-0.5 opacity-60">duplo clique: ver a conversa</p>
+      {/* texto longo quebra ou corta dentro do balão: sem o min-w-0 o valor não encolhia e vazava pela borda */}
+      <TooltipContent side="bottom" sideOffset={8} className="grid w-80 grid-cols-[minmax(0,1fr)] gap-1.5 px-3.5 py-2.5 text-xs leading-snug">
+        <p className="line-clamp-2 font-medium break-words">{titulo}</p>
+        {agoraTxt && <p className="line-clamp-3 break-words"><span className="opacity-75">Agora: </span>{agoraTxt}</p>}
+        {detalhes.map(([r, v]) => <div key={r} className="flex min-w-0 justify-between gap-4"><span className="shrink-0 opacity-75">{r}</span><span className="min-w-0 truncate text-right" title={v}>{v}</span></div>)}
+        <p className="mt-0.5 opacity-75">duplo clique: ver a conversa</p>
       </TooltipContent>
     </Tooltip>
   )
@@ -448,7 +457,7 @@ export const NoNota = memo(function NoNota({ id, data, selected }: NodeProps<Nod
   return (
     <div {...acop.props} className="flex h-full w-full flex-col overflow-hidden rounded-xl border-2 shadow-md" style={{ borderColor: mistura(cor, selected ? 90 : 50), background: opaco(cor, 18) }}>
       <Encaixe ativo={acop.ativo} />
-      <Redimensionar id={id} visivel={selected} minW={220} minH={140} />
+      <Redimensionar id={id} visivel={selected} sempre minW={220} minH={140} />
       <header className="alca flex cursor-grab items-center gap-2 px-3 py-2" style={{ background: opaco(cor, 32) }}>
         <StickyNote className="size-3.5 shrink-0" style={{ color: cor }} />
         <Titulo no={id} valor={b.titulo} className="text-xs font-medium" aoSalvar={(v) => void enviar('PATCH', `/api/blocos/${b.id}`, { titulo: v }).catch(() => {})} />
@@ -483,7 +492,7 @@ export const NoChecklist = memo(function NoChecklist({ id, data, selected }: Nod
   return (
     <div {...acop.props} className="flex h-full w-full flex-col overflow-hidden rounded-xl border-2 shadow-md" style={{ borderColor: mistura(cor, selected ? 90 : 50), background: opaco(cor, 18) }}>
       <Encaixe ativo={acop.ativo} />
-      <Redimensionar id={id} visivel={selected} minW={240} minH={160} />
+      <Redimensionar id={id} visivel={selected} sempre minW={240} minH={160} />
       <header className="alca flex cursor-grab items-center gap-2 px-3 py-2" style={{ background: opaco(cor, 32) }}>
         <ListChecks className="size-3.5 shrink-0" style={{ color: cor }} />
         <Titulo no={id} valor={b.titulo} className="text-xs font-medium" aoSalvar={(v) => void enviar('PATCH', `/api/blocos/${b.id}`, { titulo: v }).catch(() => {})} />
@@ -617,7 +626,7 @@ export const NoVideo = memo(function NoVideo({ id, data, selected }: NodeProps<N
   }
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-xl border-2 bg-card shadow-md" style={{ borderColor: mistura(COR_VIDEO, selected ? 90 : 50) }}>
-      <Redimensionar id={id} visivel={selected} minW={180} minH={160} />
+      <Redimensionar id={id} visivel={selected} sempre minW={180} minH={160} />
       <header className="alca flex cursor-grab items-center gap-2 px-3 py-1.5" style={{ background: mistura(COR_VIDEO, 14) }}>
         <Film className="size-3.5 shrink-0" style={{ color: COR_VIDEO }} />
         <Titulo no={id} valor={f.texto || 'Vídeo'} className="text-xs font-medium" aoSalvar={(v) => editarForma(f, { texto: v || 'Vídeo' })} />
@@ -671,7 +680,7 @@ export const NoPagina = memo(function NoPagina({ id, data, selected }: NodeProps
   try { local = !!f.url && LOCAL.test(new URL(f.url).hostname) && !LOCAL.test(location.hostname) } catch { /* endereço velho */ }
   return (
     <div className="flex h-full w-full flex-col overflow-hidden rounded-xl border-2 bg-card shadow-md" style={{ borderColor: mistura(COR_PAGINA, selected ? 90 : 50) }}>
-      <Redimensionar id={id} visivel={selected} minW={320} minH={240} />
+      <Redimensionar id={id} visivel={selected} sempre minW={320} minH={240} />
       <header className="alca flex cursor-grab items-center gap-2 px-3 py-1.5" style={{ background: mistura(COR_PAGINA, 14) }}>
         <Globe className="size-3.5 shrink-0" style={{ color: COR_PAGINA }} />
         <span className="max-w-[40%] shrink-0"><Titulo no={id} valor={f.texto || 'Página'} className="text-xs font-medium" aoSalvar={(v) => editarForma(f, { texto: v || 'Página' })} /></span>

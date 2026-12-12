@@ -1,5 +1,6 @@
 // Lê as conversas do Claude Code e do Codex desta máquina e mantém um resumo
-// em memória. Só leitura: nada é gravado nas pastas dos agentes.
+// em memória. Só leitura: nada é gravado nas pastas dos agentes. A única exceção é excluirSessao,
+// quando o usuário pede na tela: os arquivos daquela sessão vão para a Lixeira.
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
@@ -842,6 +843,59 @@ export function detalhe(id) {
     custoPorModelo: s.custoPorModelo,
     pedidos: s.pedidos, ultimaResposta: s.ultimaResposta, commits: s.commits,
   }
+}
+
+// ---------- excluir ----------
+
+// a sessão, os subagentes dela (Claude: id:agent-x; Codex: sessões com pai = id)
+const daSessao = (id, dono) => !!dono && (dono === id || dono.startsWith(`${id}:`) || sessoes.get(dono)?.pai === id)
+
+/** Tudo o que é da sessão no disco: a conversa, os subagentes e as pastas do Claude com o id no nome. */
+function caminhosDaSessao(id) {
+  const caminhos = new Set([...arquivos].filter(([, st]) => daSessao(id, st.sessaoId)).map(([arq]) => arq))
+  const pastas = [path.join(DIR_CLAUDE, 'file-history', id), path.join(DIR_CLAUDE, 'session-env', id), path.join(DIR_CLAUDE, 'tasks', id)]
+  // Claude: pasta com o mesmo nome ao lado do .jsonl (subagentes e resultados grandes de ferramentas)
+  for (const arq of caminhos) if (path.basename(arq) === `${id}.jsonl`) pastas.push(arq.slice(0, -'.jsonl'.length))
+  for (const p of pastas) if (fs.existsSync(p)) caminhos.add(p)
+  // só dentro das pastas dos agentes, nunca outra coisa
+  const dentro = (p) => [DIR_CLAUDE, DIR_CODEX].some((d) => path.resolve(p).toLowerCase().startsWith(d.toLowerCase() + path.sep))
+  return [...caminhos].filter(dentro)
+}
+
+function paraALixeira(caminhos) {
+  if (process.platform !== 'win32') {
+    for (const p of caminhos) fs.rmSync(p, { recursive: true, force: true })
+    return Promise.resolve()
+  }
+  // Lixeira do Windows: dá para recuperar de lá. Os caminhos vão pelo ambiente, não pela linha de comando
+  const ps = `Add-Type -AssemblyName Microsoft.VisualBasic
+foreach ($p in ($env:COLMEIA_APAGAR -split "\`n")) {
+  if (-not $p) { continue }
+  if (Test-Path -LiteralPath $p -PathType Container) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p, 'OnlyErrorDialogs', 'SendToRecycleBin') }
+  elseif (Test-Path -LiteralPath $p) { [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin') }
+}`
+  return new Promise((ok, falhou) => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(ps, 'utf16le').toString('base64')],
+      { windowsHide: true, timeout: 60000, env: { ...process.env, COLMEIA_APAGAR: caminhos.join('\n') } },
+      (err, _out, errOut) => (err ? falhou(new Error(`não deu para mandar para a Lixeira: ${(errOut || err.message).trim().split('\n')[0]}`)) : ok()))
+  })
+}
+
+/** Manda para a Lixeira a conversa da sessão (já fechada) e tudo o que é dela, e tira do painel. */
+export async function excluirSessao(id) {
+  const s = sessoes.get(id)
+  if (!s || s.papel !== 'principal') throw new Error('sessão não encontrada')
+  if (statusDe(s) !== 'fechada') throw new Error('a sessão ainda está aberta: feche antes de excluir')
+  const caminhos = caminhosDaSessao(id)
+  if (!caminhos.length) throw new Error('não achei os arquivos desta sessão')
+  await paraALixeira(caminhos)
+  const sobrou = caminhos.filter((p) => fs.existsSync(p))
+  if (sobrou.length) throw new Error(`não deu para apagar ${sobrou.length} arquivo(s); feche o que estiver usando a sessão e tente de novo`)
+  for (const [arq, st] of arquivos) if (daSessao(id, st.sessaoId)) arquivos.delete(arq)
+  for (const k of [...sessoes.keys()]) if (daSessao(id, k)) sessoes.delete(k)
+  versao++
+  avisar()
+  return { ok: true, apagados: caminhos.length }
 }
 
 // ---------- ciclo ----------

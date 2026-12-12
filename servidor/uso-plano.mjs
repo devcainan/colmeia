@@ -9,6 +9,8 @@ const CLAUDE = [path.join(os.homedir(), '.local', 'bin', 'claude.exe')].find((f)
 export const DIR_USO = path.join(os.homedir(), '.painel-agentes', 'uso')
 // o Claude grava a conversa em projects/<pasta com tudo que não é letra/número/hífen trocado por hífen>
 export const PROJETO_USO = DIR_USO.replace(/[^a-zA-Z0-9-]/g, '-')
+// gravado pelo status-plano.mjs, o status line dos Claude abertos pela Colmeia
+export const ARQ_LIMITES = path.join(DIR_USO, 'limites.json')
 const HERDADAS = /^(CLAUDECODE|CLAUDE_PID|CLAUDE_CODE_(CHILD_SESSION|ENTRYPOINT|MESSAGING_SOCKET|MESSAGING_TOKEN|SESSION_ATTENDED|SESSION_ID|SSE_PORT)|PAINEL_TERMINAL|COLMEIA_DONO)$/
 const MESES = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 }
 
@@ -44,6 +46,37 @@ export function interpretar(texto) {
   return { limites, pedidos24h: r24 ? Number(r24[1]) : null, sessoes24h: r24 ? Number(r24[2]) : null }
 }
 
+/** rate_limits do status line -> limites como o /usage dava. A janela que já renovou fica de fora (o Claude também tira). */
+export function limitesDoStatus(r, agora = Date.now()) {
+  const limites = []
+  for (const [chave, nome] of [['five_hour', 'Sessão (5 h)'], ['seven_day', 'Semana, todos os modelos']]) {
+    const j = r?.[chave]
+    const renova = j?.resets_at ? j.resets_at * 1000 : null
+    if (typeof j?.used_percentage === 'number' && !(renova && renova <= agora)) limites.push({ nome, pct: Math.round(j.used_percentage), renova })
+  }
+  return limites
+}
+
+function lerStatus() {
+  try {
+    const r = JSON.parse(fs.readFileSync(ARQ_LIMITES, 'utf8'))
+    return { limites: limitesDoStatus(r), em: r.em }
+  } catch { return null }
+}
+
+/** "Pro", "Max 5x", "Max 20x"...: o plano do login, como o Claude guarda em ~/.claude.json (oauthAccount) */
+export function tipoDoPlano(conta) {
+  const t = [conta?.organizationType, conta?.userRateLimitTier, conta?.organizationRateLimitTier].filter(Boolean).join(' ').toLowerCase()
+  const nome = /max/.test(t) ? 'Max' : /pro/.test(t) ? 'Pro' : /team/.test(t) ? 'Team' : /enterprise/.test(t) ? 'Enterprise' : null
+  const vezes = /(\d+)x\b/.exec(t)
+  return nome === 'Max' && vezes ? `Max ${vezes[1]}x` : nome
+}
+
+// só o ~/.claude.json, nunca o .credentials.json (lá ficam os tokens)
+function lerTipo() {
+  try { return tipoDoPlano(JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude.json'), 'utf8')).oauthAccount) } catch { return null }
+}
+
 function limparRastro() {
   const dir = path.join(os.homedir(), '.claude', 'projects', PROJETO_USO)
   try { for (const f of fs.readdirSync(dir)) if (f.endsWith('.jsonl')) fs.rmSync(path.join(dir, f), { force: true }) } catch { /* nada gravado */ }
@@ -59,8 +92,11 @@ function ler() {
     lendo = false
     limparRastro()
     const r = interpretar(String(out || ''))
-    if (r.limites.length) estado = { ...r, em: Date.now() }
-    else estado = { ...(estado || { limites: [] }), erro: e ? 'não consegui ler o /usage do Claude' : 'o /usage não trouxe limites', em: Date.now() }
+    const tipo = lerTipo()
+    const status = r.limites.length ? null : lerStatus()
+    if (r.limites.length) estado = { ...r, tipo, em: Date.now() }
+    else if (status?.limites.length) estado = { ...r, limites: status.limites, tipo, em: status.em }
+    else estado = { ...(estado || { limites: [] }), tipo, erro: e ? 'não consegui ler o /usage do Claude' : 'aparece depois da primeira resposta de um Claude aberto pela Colmeia', em: Date.now() }
   })
 }
 

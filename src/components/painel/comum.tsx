@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { animate } from 'motion/react'
+import { LayoutGrid } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { useTique } from '@/lib/dados'
@@ -21,6 +23,31 @@ export function Numero({ valor, formatar = fmtTokens, className }: { valor: numb
     return () => ctrl.stop()
   }, [valor, formatar])
   return <span ref={ref} className={cn('tabular-nums', className)}>{formatar(atual.current)}</span>
+}
+
+/** Leva ao canvas, centrado no cartão da sessão (o terminal dela, o cartão de fora ou o do subagente). */
+export function IrCanvas({ id, aoIr, icone, className }: { id: string; aoIr: (id: string) => void; icone?: boolean; className?: string }) {
+  const ir = (e: React.SyntheticEvent) => { e.stopPropagation(); aoIr(id) }
+  return icone ? (
+    <Button variant="ghost" size="icon" className={cn('size-7 text-muted-foreground hover:text-foreground', className)} onClick={ir}
+      onKeyDown={(e) => e.stopPropagation()} title="Ver no canvas" aria-label="Ver a sessão no canvas">
+      <LayoutGrid className="size-3.5" />
+    </Button>
+  ) : (
+    <Button variant="outline" size="sm" className={className} onClick={ir}><LayoutGrid />Ver no canvas</Button>
+  )
+}
+
+/** Plano do Claude em uso ("Pro", "Max 5x"...): o Max na cor do Claude, os outros neutros. */
+export function TagPlano({ tipo, className }: { tipo: string | null | undefined; className?: string }) {
+  if (!tipo) return null
+  const max = tipo.startsWith('Max')
+  return (
+    <span title={`Plano ${tipo} do Claude`} className={cn('inline-flex shrink-0 items-center rounded-[5px] border px-1.5 py-[3px] text-[10px] leading-none font-semibold tracking-wide whitespace-nowrap',
+      max ? 'border-[color-mix(in_oklch,var(--claude)_45%,transparent)] bg-[color-mix(in_oklch,var(--claude)_14%,transparent)] text-[var(--claude)]' : 'border-border bg-muted text-foreground', className)}>
+      {tipo}
+    </span>
+  )
 }
 
 export function HaQuanto({ t, className }: { t: number | null | undefined; className?: string }) {
