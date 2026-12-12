@@ -333,7 +333,7 @@ export function Rodape() {
           </ul>
         </nav>
         <div className="mt-14 flex flex-col gap-2 border-t border-line pt-6 text-[12.5px] text-fg/50 sm:flex-row sm:justify-between">
-          <p className="flex items-center gap-2"><Marca className="size-4" />Colmeia · grátis, com o código no GitHub</p>
+          <p className="flex items-center gap-2"><Marca className="size-4 shrink-0" /><span>Colmeia · criado e desenvolvido por <a href="https://github.com/devcainan" className="font-medium text-fg/80 underline-offset-4 hover:text-fg hover:underline">Cainan Maia</a> · código aberto (MIT)</span></p>
           <p>Claude Code é marca da Anthropic. Codex é marca da OpenAI.</p>
         </div>
       </div>
