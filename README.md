@@ -168,3 +168,7 @@ Como no n8n: a cópia é um JSON que só a Colmeia lê, levado pela área de tra
 - `install.ps1`: instalador do Windows. `site/`: a página do projeto (GitHub Pages).
 - `servidor/mcp.mjs` e `servidor/equipe.mjs`: MCP `painel` e linha de comando do líder.
 - `src/`: React 19, Tailwind 4, shadcn, React Flow (`@xyflow/react`), xterm.js, `motion` e Recharts.
+
+## Licença
+
+MIT. Veja o arquivo [LICENSE](LICENSE).
