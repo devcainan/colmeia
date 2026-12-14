@@ -20,6 +20,8 @@
   $repo = 'https://github.com/devcainan/colmeia.git'
   $pasta = if ($env:COLMEIA_PASTA) { $env:COLMEIA_PASTA } else { Join-Path $HOME 'colmeia' }
   $porta = 5190
+  # já instalada: a porta das Configurações (Acesso e segurança)
+  try { $p = (Get-Content (Join-Path $pasta '.ajustes.json') -Raw | ConvertFrom-Json).acesso.porta; if ($p) { $porta = [int]$p } } catch { }
 
   function Passo($texto) { Write-Host "==> $texto" -ForegroundColor Cyan }
   function Tem($cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
@@ -41,7 +43,8 @@
     if (-not (Tem $cmd)) { throw "O $nome foi instalado, mas ainda não aparece. Abra um PowerShell novo e rode o comando de novo." }
   }
   function NoAr {
-    try { (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$porta/api/historico" -TimeoutSec 3).StatusCode -eq 200 } catch { $false }
+    # 401: no ar, com "Pedir a chave também neste PC" ligado
+    try { (Invoke-WebRequest -UseBasicParsing "http://127.0.0.1:$porta/api/historico" -TimeoutSec 3).StatusCode -eq 200 } catch { $r = $_.Exception.Response; [bool]($r -and [int]$r.StatusCode -eq 401) }
   }
 
   Write-Host ''
@@ -57,7 +60,25 @@
   # 2. Baixa ou atualiza
   if (Test-Path (Join-Path $pasta '.git')) {
     Passo "Atualizando $pasta"
-    Rodar git @('-C', $pasta, 'pull', '--ff-only') 'Não deu para atualizar (arquivos mudados à mão?)'
+    try { Rodar git @('-C', $pasta, 'pull', '--ff-only') 'Não deu para atualizar (arquivos mudados à mão?)' } catch {
+      $falha = $_
+      # Só conserta repositório quebrado (o PC desligou no meio de um download, por exemplo): puxar de novo não resolve.
+      # 0 = inteiro (mudança à mão, sem internet); 128 = o git nem abriu a pasta
+      try { Rodar git @('-C', $pasta, 'fsck', '--connectivity-only', '--no-dangling', '--no-progress') 'quebrado' 2>$null | Out-Null } catch { }
+      if ($LASTEXITCODE -in 0, 128) { throw $falha }
+      Passo 'A cópia do Git nesta pasta está quebrada: baixando outra (a chave, o canvas e os ajustes não mudam)'
+      $hora = Get-Date -Format 'yyyyMMddHHmmss'
+      $novo = "$pasta-novo-$hora"
+      $git = Join-Path $pasta '.git'
+      $velho = "$git-quebrado-$hora"
+      Rodar git @('clone', '--quiet', '--no-checkout', $repo, $novo) 'Não deu para baixar do GitHub'
+      Move-Item -LiteralPath $git -Destination $velho -Force
+      try { Move-Item -LiteralPath (Join-Path $novo '.git') -Destination $git -Force } catch { Move-Item -LiteralPath $velho -Destination $git -Force; throw }
+      Remove-Item -LiteralPath $novo -Force
+      # o que estiver diferente do GitHub (versão antiga ou mudança à mão) fica guardado no git stash
+      Rodar git @('-C', $pasta, 'reset', '--quiet') 'Não deu para consertar o Git da pasta'
+      Rodar git @('-C', $pasta, '-c', 'user.name=Colmeia', '-c', 'user.email=colmeia@localhost', 'stash', 'push', '--quiet') 'Não deu para guardar os arquivos mudados'
+    }
   } elseif (Test-Path $pasta) {
     throw "A pasta $pasta já existe e não é a Colmeia. Escolha outra: `$env:COLMEIA_PASTA = 'C:\outra\pasta' e rode de novo."
   } else {
@@ -68,7 +89,8 @@
   # 3. Dependências (o node-pty já vem compilado para Windows: não precisa de Visual Studio)
   Passo 'Instalando as dependências (pode levar uns minutos)'
   Push-Location $pasta
-  try { Rodar npm @('install', '--no-fund', '--no-audit') 'O npm install falhou' } finally { Pop-Location }
+  # npm.cmd: o npm.ps1 não roda com a política padrão do Windows (Restricted)
+  try { Rodar npm.cmd @('install', '--no-fund', '--no-audit') 'O npm install falhou' } finally { Pop-Location }
 
   if (-not ((Tem 'claude') -or (Tem 'codex') -or (Test-Path (Join-Path $HOME '.local\bin\claude.exe')))) {
     Write-Host '  Aviso: não achei o Claude Code nem o Codex. A Colmeia mostra e conduz esses agentes: instale pelo menos um.' -ForegroundColor DarkYellow
