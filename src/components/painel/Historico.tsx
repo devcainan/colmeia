@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useJson } from '@/lib/dados'
 import { AGENTES, dataHora, duracao, fmtInteiro, fmtReais, fmtTokens, nomeModelo } from '@/lib/formato'
+import { t, tj } from '@/lib/idioma'
 import type { Agente, Sessao } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 import { AgenteBadge, BarraTokens, HaQuanto, IrCanvas, LegendaTokens, PontoStatus, StatusBadge } from './comum'
@@ -14,7 +15,7 @@ import { ExcluirSessao } from './ExcluirSessao'
 // Caixa de entrada: lista enxuta à esquerda e, à direita, tudo da sessão escolhida (proposta 5, aprovada em 11/12)
 
 type Filtro = 'todas' | 'abertas' | 'subagentes' | 'erros'
-const FILTROS: [Filtro, string][] = [['todas', 'Todas'], ['abertas', 'Abertas'], ['subagentes', 'Com subagentes'], ['erros', 'Com erros']]
+const FILTROS = (): [Filtro, string][] => [['todas', t('Todas')], ['abertas', t('Abertas')], ['subagentes', t('Com subagentes')], ['erros', t('Com erros')]]
 const PALETA = ['var(--tk-entrada)', 'var(--ev-edicao)', 'var(--tk-escrita)', 'var(--espera)', 'var(--tk-saida)', 'var(--codex)']
 const DIA = 86400000
 const titulo = (s: Sessao) => s.titulo || s.nome || s.id.slice(0, 8)
@@ -50,7 +51,7 @@ export function Historico({ agente, projeto, aoAbrir, aoIrCanvas }: { agente: Ag
   }, [lista, busca, filtro, agente, projeto, excluidas])
 
   const hoje = new Date().setHours(0, 0, 0, 0)
-  const grupo = (t: number) => (t >= hoje ? 'Hoje' : t >= hoje - DIA ? 'Ontem' : t >= hoje - 6 * DIA ? 'Esta semana' : 'Mais antigas')
+  const grupo = (quando: number) => (quando >= hoje ? t('Hoje') : quando >= hoje - DIA ? t('Ontem') : quando >= hoje - 6 * DIA ? t('Esta semana') : t('Mais antigas'))
   const s = linhas.find((x) => x.id === sel) || linhas[0]
   const maxFerr = Math.max(1, ...(s?.ferramentasTop.map(([, n]) => n) || []))
   // no celular não cabe o detalhe ao lado: o clique abre a conversa direto
@@ -62,16 +63,20 @@ export function Historico({ agente, projeto, aoAbrir, aoIrCanvas }: { agente: Ag
         <div className="grid gap-2 border-b border-border/60 p-3">
           <div className="relative">
             <Search className="absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por título, projeto, branch, pedido" className="pl-8" />
+            <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder={t('Buscar por título, projeto, branch, pedido')} className="pl-8" />
           </div>
           <div className="flex flex-wrap gap-1">
-            {FILTROS.map(([k, r]) => (
+            {FILTROS().map(([k, r]) => (
               <button key={k} type="button" onClick={() => setFiltro(k)} aria-pressed={filtro === k}
                 className={cn('rounded-full border px-2.5 py-0.5 text-xs transition-colors', filtro === k ? 'border-foreground bg-foreground text-background' : 'border-border text-muted-foreground hover:text-foreground')}>{r}</button>
             ))}
           </div>
           <span className="text-[11px] text-muted-foreground">
-            {linhas.length} sessões · <span className="font-mono">{fmtTokens(linhas.reduce((a, x) => a + x.totalComSub, 0))}</span> tokens · <span className="font-mono text-foreground">{fmtReais(linhas.reduce((a, x) => a + x.custoComSub, 0))}</span> em valor de API
+            {tj('{n} sessões · {tokens} tokens · {custo} em valor de API', {
+              n: linhas.length,
+              tokens: <span className="font-mono">{fmtTokens(linhas.reduce((a, x) => a + x.totalComSub, 0))}</span>,
+              custo: <span className="font-mono text-foreground">{fmtReais(linhas.reduce((a, x) => a + x.custoComSub, 0))}</span>,
+            })}
           </span>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
@@ -88,7 +93,7 @@ export function Historico({ agente, projeto, aoAbrir, aoIrCanvas }: { agente: Ag
               </button>
             </div>
           ))}
-          {lista && !linhas.length && <p className="p-4 text-sm text-muted-foreground">Nenhuma sessão com esses filtros.</p>}
+          {lista && !linhas.length && <p className="p-4 text-sm text-muted-foreground">{t('Nenhuma sessão com esses filtros.')}</p>}
         </div>
       </div>
 
@@ -104,14 +109,14 @@ export function Historico({ agente, projeto, aoAbrir, aoIrCanvas }: { agente: Ag
             </span>
           </div>
           <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
-            {[['Uso', fmtReais(s.custoComSub)], ['Duração', duracao((s.ultima || 0) - (s.inicio || 0))], ['Respostas', fmtInteiro(s.respostas)], ['Arquivos', fmtInteiro(s.nArquivos)]].map(([r, v]) => (
+            {[[t('Uso'), fmtReais(s.custoComSub)], [t('Duração'), duracao((s.ultima || 0) - (s.inicio || 0))], [t('Respostas'), fmtInteiro(s.respostas)], [t('Arquivos'), fmtInteiro(s.nArquivos)]].map(([r, v]) => (
               <div key={r} className="grid gap-0.5 rounded-lg bg-muted/50 px-3 py-2"><span className="text-[11px] text-muted-foreground">{r}</span><span className="font-mono text-base whitespace-nowrap">{v}</span></div>
             ))}
           </div>
-          <p className="text-xs text-muted-foreground">De {dataHora(s.inicio)} a {dataHora(s.ultima)}{s.erros > 0 && <> · <span style={{ color: 'var(--ev-erro)' }}>{s.erros} erro(s)</span></>}</p>
+          <p className="text-xs text-muted-foreground">{t('De {inicio} a {fim}', { inicio: dataHora(s.inicio), fim: dataHora(s.ultima) })}{s.erros > 0 && <> · <span style={{ color: 'var(--ev-erro)' }}>{t('{n} erro(s)', { n: s.erros })}</span></>}</p>
           {s.ultimoPedido && (
             <div className="grid gap-1.5">
-              <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><MessageSquare className="size-3.5" />Último pedido</span>
+              <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><MessageSquare className="size-3.5" />{t('Último pedido')}</span>
               <blockquote className="line-clamp-6 rounded-lg border-l-2 bg-muted/40 px-3 py-2 text-sm whitespace-pre-wrap" style={{ borderColor: AGENTES[s.agente].cor }}>{s.ultimoPedido}</blockquote>
             </div>
           )}
@@ -121,7 +126,7 @@ export function Historico({ agente, projeto, aoAbrir, aoIrCanvas }: { agente: Ag
           </div>
           {s.ferramentasTop.length > 0 && (
             <div className="grid gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground">Ferramentas mais usadas</span>
+              <span className="text-xs font-medium text-muted-foreground">{t('Ferramentas mais usadas')}</span>
               {s.ferramentasTop.slice(0, 6).map(([f, n]) => (
                 <span key={f} className="grid grid-cols-[minmax(0,180px)_minmax(0,1fr)_40px] items-center gap-2 text-xs">
                   <span className="truncate font-mono" title={f}>{f.replace(/^mcp__/, '')}</span>
@@ -133,19 +138,19 @@ export function Historico({ agente, projeto, aoAbrir, aoIrCanvas }: { agente: Ag
           )}
           {s.subagentes.length > 0 && (
             <div className="grid gap-1">
-              <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Network className="size-3.5" />Subagentes · {s.subagentes.length}</span>
+              <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Network className="size-3.5" />{t('Subagentes · {n}', { n: s.subagentes.length })}</span>
               {s.subagentes.slice(0, 8).map((x) => <span key={x.id} className="flex items-center gap-2 text-sm"><PontoStatus status={x.status} /><span className="truncate">{x.titulo || x.nome || x.id.slice(0, 8)}</span><span className="ml-auto font-mono text-xs text-muted-foreground">{fmtReais(x.custo)}</span></span>)}
-              {s.subagentes.length > 8 && <span className="text-xs text-muted-foreground">e mais {s.subagentes.length - 8}; abra a conversa para ver todos</span>}
+              {s.subagentes.length > 8 && <span className="text-xs text-muted-foreground">{t('e mais {n}; abra a conversa para ver todos', { n: s.subagentes.length - 8 })}</span>}
             </div>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => aoAbrir(s.id)}><FileText />Abrir a conversa</Button>
+            <Button size="sm" onClick={() => aoAbrir(s.id)}><FileText />{t('Abrir a conversa')}</Button>
             {aoIrCanvas && s.status !== 'fechada' && <IrCanvas id={s.id} aoIr={aoIrCanvas} />}
             <ExcluirSessao s={s} aoExcluir={(id) => setExcluidas((x) => new Set(x).add(id))} />
           </div>
         </div>
       ) : (
-        <p className="hidden p-6 text-sm text-muted-foreground md:block">{lista ? 'Nenhuma sessão.' : ''}</p>
+        <p className="hidden p-6 text-sm text-muted-foreground md:block">{lista ? t('Nenhuma sessão.') : ''}</p>
       )}
     </Card>
   )

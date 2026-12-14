@@ -4,7 +4,8 @@ import type { ReactNode } from 'react'
 import { ClipboardCheck, Hand, MessageCircleQuestionMark, type LucideIcon } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { AnelPlano, hora } from '@/components/topo/pecas'
-import { AGENTES, corContexto, evento, fmtReais, fmtTokens, mistura, nomeModelo, statusDaTarefa } from '@/lib/formato'
+import { AGENTES, corContexto, evento, fmtPlano, fmtReais, fmtTokens, mistura, nomeModelo, statusDaTarefa } from '@/lib/formato'
+import { t, tj } from '@/lib/idioma'
 import type { EventoFeed, Retrato, Sessao, SubResumo } from '@/lib/tipos'
 import { cn } from '@/lib/utils'
 import { Atividade } from './Atividade'
@@ -15,7 +16,9 @@ import { ExcluirSessao } from './ExcluirSessao'
 type Estado = 'esperando' | 'trabalhando' | 'parada'
 interface Linha { s: Sessao; estado: Estado; motivo: string | null }
 const COR: Record<Estado, string> = { esperando: 'var(--espera)', trabalhando: 'var(--ok)', parada: 'var(--fechada)' }
-const ROTULO: Record<Estado, string> = { esperando: 'Esperando você', trabalhando: 'Trabalhando', parada: 'Parada' }
+const ROTULO: Record<Estado, string> = {
+  get esperando() { return t('Esperando você') }, get trabalhando() { return t('Trabalhando') }, get parada() { return t('Parada') },
+}
 const ORDEM: Record<Estado, number> = { esperando: 0, trabalhando: 1, parada: 2 }
 const ESPERA = 'var(--espera)'
 // as grades de uma coluna da Atividade e das Checklists crescem até o texto sem quebra (truncate): no celular passavam de 390 px
@@ -24,7 +27,6 @@ const UMA_COLUNA = '[&_.grid]:grid-cols-1'
 const aValidar = (s: Sessao) => s.checklist.filter((x) => statusDaTarefa(x) === 'validar').length
 const titulo = (s: { titulo: string | null; nome: string | null; id: string }) => s.titulo || s.nome || s.id.slice(0, 8)
 const pctCtx = (s: Sessao) => (s.janela ? (s.contexto / s.janela) * 100 : 0)
-const fmtBRL = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: v < 100 ? 2 : 0, maximumFractionDigits: v < 100 ? 2 : 0 })}`
 const IconeMotivo = (m: string | null): LucideIcon => (/validar/i.test(m || '') ? ClipboardCheck : /permiss/i.test(m || '') ? Hand : MessageCircleQuestionMark)
 const estadoSub = (x: SubResumo): Estado | 'fechada' => (x.esperando ? 'esperando' : x.status === 'trabalhando' ? 'trabalhando' : x.status === 'parada' ? 'parada' : 'fechada')
 const subsAbertos = (s: Sessao) => s.subagentes.filter((x) => x.status !== 'fechada')
@@ -38,6 +40,7 @@ function linhas(d: Retrato, sessoes: Sessao[]): Linha[] {
       const espera = aguardando.has(s.id) || !!s.esperando || aValidar(s) > 0
       return {
         s, estado: espera ? 'esperando' : s.status === 'trabalhando' ? 'trabalhando' : 'parada',
+        // fica em português: o IconeMotivo escolhe o ícone pelo texto; o Motivo traduz ao mostrar
         motivo: s.esperando || (aValidar(s) ? 'Tarefa para validar' : aguardando.has(s.id) ? 'Pedindo permissão' : null),
       }
     })
@@ -81,9 +84,9 @@ export function SalaDeControle({ dados: d, sessoes, feed, terminalDe, aoAbrir, a
   const semana = d.planoClaude?.limites.find((l) => l.nome === 'Semana, todos os modelos')
   const plano = sessao?.pct ?? null
   const detalhePlano = sessao
-    ? `sessão${sessao.renova ? ` até ${hora(sessao.renova)}` : ''}${semana ? ` · semana ${semana.pct}%` : ''}`
-    : d.planoClaude?.erro || 'lendo o /usage…'
-  const contadores: [string, number, string][] = [['Esperando você', conta('esperando'), ESPERA], ['Trabalhando', conta('trabalhando'), 'var(--ok)'], ['Paradas', conta('parada'), 'var(--fechada)']]
+    ? [sessao.renova ? t('sessão até {hora}', { hora: hora(sessao.renova) }) : t('sessão'), semana && t('semana {pct}%', { pct: semana.pct })].filter(Boolean).join(' · ')
+    : d.planoClaude?.erro || t('lendo o /usage…')
+  const contadores: [string, number, string][] = [[t('Esperando você'), conta('esperando'), ESPERA], [t('Trabalhando'), conta('trabalhando'), 'var(--ok)'], [t('Paradas'), conta('parada'), 'var(--fechada)']]
 
   return (
     <div className="grid gap-5">
@@ -91,18 +94,20 @@ export function SalaDeControle({ dados: d, sessoes, feed, terminalDe, aoAbrir, a
         <div className="flex items-center gap-5" title={detalhePlano}>
           <AnelGrande pct={plano}>
             <span className="font-mono text-3xl font-semibold tabular-nums">{plano != null ? `${Math.round(plano)}%` : '-'}</span>
-            <span className="text-[11px] text-muted-foreground">do plano</span>
+            <span className="text-[11px] text-muted-foreground">{t('do plano')}</span>
           </AnelGrande>
           <div className="grid min-w-0 gap-1">
-            <span className="flex items-center gap-2 text-xs text-muted-foreground">Plano do Claude<TagPlano tipo={d.planoClaude?.tipo} /></span>
+            <span className="flex items-center gap-2 text-xs text-muted-foreground">{t('Plano do Claude')}<TagPlano tipo={d.planoClaude?.tipo} /></span>
             <span className="text-sm">{detalhePlano}</span>
           </div>
         </div>
         <div className="grid min-w-0 gap-1 lg:border-l lg:pl-8">
-          <span className="text-xs text-muted-foreground">Gasto de hoje, em valor de API</span>
+          <span className="text-xs text-muted-foreground">{t('Gasto de hoje, em valor de API')}</span>
           <Numero valor={d.resumo.custoHoje} formatar={fmtReais} className="font-mono text-4xl font-semibold tracking-tight sm:text-5xl" />
           <span className="text-xs text-muted-foreground">
-            {fmtTokens(d.resumo.tokensHoje)} tokens · {d.dias} dias {fmtReais(d.resumo.custoTotal)}{d.plano?.valorMensalReais ? ` · custo real ${fmtBRL(d.plano.valorMensalReais)}/mês` : ''}
+            {d.plano?.valorMensalReais
+              ? t('{tokens} tokens · {dias} dias {total} · custo real {valor}/mês', { tokens: fmtTokens(d.resumo.tokensHoje), dias: d.dias, total: fmtReais(d.resumo.custoTotal), valor: fmtPlano(d.plano.valorMensalReais) })
+              : t('{tokens} tokens · {dias} dias {total}', { tokens: fmtTokens(d.resumo.tokensHoje), dias: d.dias, total: fmtReais(d.resumo.custoTotal) })}
           </span>
         </div>
         <div className="grid grid-cols-3 gap-2 lg:w-[360px]">
@@ -146,28 +151,28 @@ export function SalaDeControle({ dados: d, sessoes, feed, terminalDe, aoAbrir, a
                       <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground"><ev.Icone className="size-3.5" style={{ color: ev.cor }} />{s.fazendo.ferramenta.replace(/^mcp__/, '')}{s.status === 'trabalhando' && <Digitando />}</span>
                       <span className="line-clamp-2 font-mono text-sm break-all">{s.fazendo.texto}</span>
                     </>
-                  ) : <span className="text-xs text-muted-foreground">Sem atividade ainda</span>}
+                  ) : <span className="text-xs text-muted-foreground">{t('Sem atividade ainda')}</span>}
                 </div>
                 {s.faisca && <Faisca valores={s.faisca} cor={l.estado === 'esperando' ? ESPERA : cor} className="h-12" />}
                 <div className="grid grid-cols-3 items-center gap-3 border-t border-border/60 pt-3">
-                  <span className="flex items-center gap-2" title="Contexto usado"><AnelPlano pct={pctCtx(s)} tamanho={36} /><span className="text-[11px] leading-tight text-muted-foreground">contexto</span></span>
-                  <span className="grid text-center"><span className="font-mono text-base font-medium">{fmtReais(s.custoHoje)}</span><span className="text-[11px] text-muted-foreground">hoje</span></span>
-                  <span className="grid justify-items-end gap-1" title="Subagentes: cada ponto é um, na cor do estado">
+                  <span className="flex items-center gap-2" title={t('Contexto usado')}><AnelPlano pct={pctCtx(s)} tamanho={36} /><span className="text-[11px] leading-tight text-muted-foreground">{t('contexto')}</span></span>
+                  <span className="grid text-center"><span className="font-mono text-base font-medium">{fmtReais(s.custoHoje)}</span><span className="text-[11px] text-muted-foreground">{t('hoje')}</span></span>
+                  <span className="grid justify-items-end gap-1" title={t('Subagentes: cada ponto é um, na cor do estado')}>
                     <span className="flex max-w-full flex-wrap justify-end gap-1">
                       {s.subagentes.slice(0, 12).map((x) => <Ponto key={x.id} estado={estadoSub(x)} className="size-1.5" />)}
                     </span>
-                    <span className="text-[11px] text-muted-foreground">{s.subagentes.length ? `${subsAbertos(s).length} de ${s.subagentes.length} sub` : 'sem subagentes'}</span>
+                    <span className="text-[11px] text-muted-foreground">{s.subagentes.length ? t('{n} de {total} sub', { n: subsAbertos(s).length, total: s.subagentes.length }) : t('sem subagentes')}</span>
                   </span>
                 </div>
               </div>
             </Card>
           )
         })}
-        {!abertas.length && <p className="col-span-full rounded-lg border border-dashed px-4 py-6 text-center text-xs text-muted-foreground">Nenhuma sessão aberta agora.</p>}
+        {!abertas.length && <p className="col-span-full rounded-lg border border-dashed px-4 py-6 text-center text-xs text-muted-foreground">{t('Nenhuma sessão aberta agora.')}</p>}
       </div>
 
       <section className="grid gap-2">
-        <h2 className="text-xs font-medium text-muted-foreground">Encerradas nas últimas 24 h <span className="font-mono tabular-nums">· {encerradas.length}</span></h2>
+        <h2 className="text-xs font-medium text-muted-foreground">{tj('Encerradas nas últimas 24 h {n}', { n: <span className="font-mono tabular-nums">· {encerradas.length}</span> })}</h2>
         <div className="flex flex-wrap gap-2">
           {encerradas.map((s) => (
             <span key={s.id} className="flex max-w-full items-center gap-2 rounded-full border bg-card py-1 pr-1 pl-3 text-xs">
@@ -179,12 +184,12 @@ export function SalaDeControle({ dados: d, sessoes, feed, terminalDe, aoAbrir, a
               <ExcluirSessao s={s} icone className="size-6" />
             </span>
           ))}
-          {!encerradas.length && <span className="text-xs text-muted-foreground">Nenhuma.</span>}
+          {!encerradas.length && <span className="text-xs text-muted-foreground">{t('Nenhuma.')}</span>}
         </div>
       </section>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="gap-2 py-3"><h2 className="px-4 text-xs font-medium text-muted-foreground">Atividade</h2><div className={cn('h-[380px] overflow-y-auto overscroll-contain', UMA_COLUNA)}><Atividade feed={feed} aoAbrir={aoAbrir} /></div></Card>
+        <Card className="gap-2 py-3"><h2 className="px-4 text-xs font-medium text-muted-foreground">{t('Atividade')}</h2><div className={cn('h-[380px] overflow-y-auto overscroll-contain', UMA_COLUNA)}><Atividade feed={feed} aoAbrir={aoAbrir} /></div></Card>
         <Card className="gap-2 py-3"><h2 className="px-4 text-xs font-medium text-muted-foreground">Checklists</h2><div className={cn('h-[380px] overflow-y-auto overscroll-contain', UMA_COLUNA)}><Checklists sessoes={sessoes} aoAbrir={aoAbrir} terminalDe={terminalDe} /></div></Card>
       </div>
     </div>
@@ -195,7 +200,7 @@ function Motivo({ l }: { l: Linha }) {
   const Icone = IconeMotivo(l.motivo)
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium" style={{ color: ESPERA }}>
-      <Icone className="size-3.5 shrink-0" /><span className="truncate">{l.motivo || 'Esperando você'}</span>
+      <Icone className="size-3.5 shrink-0" /><span className="truncate">{({ 'Tarefa para validar': t('Tarefa para validar'), 'Pedindo permissão': t('Pedindo permissão'), resposta: t('resposta') } as Record<string, string>)[l.motivo ?? ''] ?? (l.motivo || t('Esperando você'))}</span>
     </span>
   )
 }

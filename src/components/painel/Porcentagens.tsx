@@ -1,6 +1,7 @@
 import { motion } from 'motion/react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { AGENTES, TIPOS_TOKEN, corContexto, corDoModelo, fmtPct, fmtReais, fmtTokens, nomeModelo } from '@/lib/formato'
+import { AGENTES, TIPOS_TOKEN, corContexto, corDoModelo, fmtPct, fmtReais, fmtTokens, nomeLimite, nomeModelo } from '@/lib/formato'
+import { local, t } from '@/lib/idioma'
 import type { Retrato } from '@/lib/tipos'
 import { TagPlano } from './comum'
 
@@ -76,16 +77,16 @@ export function Porcentagens({ dados }: { dados: Retrato }) {
 
   return (
     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      <Bloco titulo="Janela de contexto" descricao="Quanto cada sessão aberta já ocupou da janela do modelo">
-        {abertas.length === 0 && <p className="text-xs text-muted-foreground">Nenhuma sessão aberta.</p>}
+      <Bloco titulo={t('Janela de contexto')} descricao={t('Quanto cada sessão aberta já ocupou da janela do modelo')}>
+        {abertas.length === 0 && <p className="text-xs text-muted-foreground">{t('Nenhuma sessão aberta.')}</p>}
         {abertas.map((s) => {
           const pct = (s.contexto / s.janela) * 100
-          return <Barra key={s.id} rotulo={s.nome || s.titulo || s.id.slice(0, 8)} pct={pct} cor={corContexto(pct)} valor={`${fmtTokens(s.contexto)} de ${fmtTokens(s.janela)}`} />
+          return <Barra key={s.id} rotulo={s.nome || s.titulo || s.id.slice(0, 8)} pct={pct} cor={corContexto(pct)} valor={t('{usado} de {total}', { usado: fmtTokens(s.contexto), total: fmtTokens(s.janela) })} />
         })}
-        <p className="text-[11px] text-muted-foreground">Verde até 50%, amarelo até 80%, vermelho acima.</p>
+        <p className="text-[11px] text-muted-foreground">{t('Verde até 50%, amarelo até 80%, vermelho acima.')}</p>
       </Bloco>
 
-      <Bloco titulo="Divisão do uso" descricao={`Por agente, em valor de API, últimos ${dados.dias} dias`}>
+      <Bloco titulo={t('Divisão do uso')} descricao={t('Por agente, em valor de API, últimos {dias} dias', { dias: dados.dias })}>
         <Anel
           partes={[{ valor: ag.claude.custo, cor: AGENTES.claude.cor }, { valor: ag.codex.custo, cor: AGENTES.codex.cor }]}
           centro={fmtPct(pctClaude)}
@@ -95,44 +96,44 @@ export function Porcentagens({ dados }: { dados: Retrato }) {
         <Barra rotulo="Codex" pct={100 - pctClaude} cor={AGENTES.codex.cor} valor={fmtReais(ag.codex.custo)} />
       </Bloco>
 
-      <Bloco titulo="Limite do plano do Codex" descricao="Quanto do limite da janela atual já foi usado">
+      <Bloco titulo={t('Limite do plano do Codex')} descricao={t('Quanto do limite da janela atual já foi usado')}>
         {lim ? (
           <>
-            <Anel partes={[{ valor: lim.usado, cor: corContexto(lim.usado) }]} total={100} centro={fmtPct(lim.usado)} sub={`plano ${lim.plano || '-'}`} />
+            <Anel partes={[{ valor: lim.usado, cor: corContexto(lim.usado) }]} total={100} centro={fmtPct(lim.usado)} sub={t('plano {plano}', { plano: lim.plano || '-' })} />
             <p className="text-center text-xs text-muted-foreground">
-              Janela de {Math.round(lim.janelaMin / 1440)} dias
-              {lim.renovaEm && <> · renova em {new Date(lim.renovaEm).toLocaleDateString('pt-BR')}</>}
+              {t('Janela de {dias} dias', { dias: Math.round(lim.janelaMin / 1440) })}
+              {lim.renovaEm && <> · {t('renova em {data}', { data: new Date(lim.renovaEm).toLocaleDateString(local()) })}</>}
             </p>
           </>
-        ) : <p className="text-xs text-muted-foreground">O Codex ainda não informou o limite.</p>}
+        ) : <p className="text-xs text-muted-foreground">{t('O Codex ainda não informou o limite.')}</p>}
       </Bloco>
 
-      <Bloco titulo={<span className="flex items-center gap-2">Limites do plano do Claude<TagPlano tipo={dados.planoClaude?.tipo} /></span>} descricao="Os mesmos números do /usage do Claude Code, lidos a cada 3 minutos">
-        {!dados.planoClaude && <p className="text-xs text-muted-foreground">Lendo o /usage…</p>}
+      <Bloco titulo={<span className="flex items-center gap-2">{t('Limites do plano do Claude')}<TagPlano tipo={dados.planoClaude?.tipo} /></span>} descricao={t('Os mesmos números do /usage do Claude Code, lidos a cada {n} min', { n: dados.ajustes?.custo.intervalo ?? 3 })}>
+        {!dados.planoClaude && <p className="text-xs text-muted-foreground">{t('Lendo o /usage…')}</p>}
         {dados.planoClaude?.erro && !dados.planoClaude.limites.length && <p className="text-xs text-destructive">{dados.planoClaude.erro}</p>}
         {dados.planoClaude?.limites.map((l) => (
-          <Barra key={l.nome} rotulo={l.nome} pct={l.pct} cor={corContexto(l.pct)}
-            valor={`${fmtPct(l.pct)}${l.renova ? ` · renova ${new Date(l.renova).toLocaleString('pt-BR', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}`} />
+          <Barra key={l.nome} rotulo={nomeLimite(l.nome)} pct={l.pct} cor={corContexto(l.pct)}
+            valor={`${fmtPct(l.pct)}${l.renova ? ` · ${t('renova {data}', { data: new Date(l.renova).toLocaleString(local(), { weekday: 'short', hour: '2-digit', minute: '2-digit' }) })}` : ''}`} />
         ))}
         {dados.planoClaude?.pedidos24h != null && (
-          <p className="text-[11px] text-muted-foreground">Últimas 24 h: {dados.planoClaude.pedidos24h} pedidos em {dados.planoClaude.sessoes24h} sessões.</p>
+          <p className="text-[11px] text-muted-foreground">{t('Últimas 24 h: {pedidos} pedidos em {sessoes} sessões.', { pedidos: dados.planoClaude.pedidos24h, sessoes: dados.planoClaude.sessoes24h ?? '' })}</p>
         )}
       </Bloco>
 
-      <Bloco titulo="Uso por modelo" descricao={`Parte de cada modelo no uso em valor de API, ${dados.dias} dias`}>
+      <Bloco titulo={t('Uso por modelo')} descricao={t('Parte de cada modelo no uso em valor de API, {dias} dias', { dias: dados.dias })}>
         {dados.porModelo.filter((m) => m.custo > 0).sort((a, b) => b.custo - a.custo).map((m) => (
           <Barra key={m.modelo} rotulo={nomeModelo(m.modelo)} pct={(m.custo / (totalModelos || 1)) * 100} cor={corDoModelo(m.modelo)} valor={fmtReais(m.custo)} />
         ))}
       </Bloco>
 
-      <Bloco titulo="Uso de hoje por sessão" descricao="Parte de cada sessão no uso desde 00:00">
-        {hoje.length === 0 && <p className="text-xs text-muted-foreground">Sem uso hoje.</p>}
+      <Bloco titulo={t('Uso de hoje por sessão')} descricao={t('Parte de cada sessão no uso desde 00:00')}>
+        {hoje.length === 0 && <p className="text-xs text-muted-foreground">{t('Sem uso hoje.')}</p>}
         {hoje.map((s) => (
           <Barra key={s.id} rotulo={s.titulo || s.nome || s.id.slice(0, 8)} pct={(s.custoHoje / (totalHoje || 1)) * 100} cor={AGENTES[s.agente].cor} valor={fmtReais(s.custoHoje)} />
         ))}
       </Bloco>
 
-      <Bloco titulo="Tipos de token" descricao={`Parte de cada tipo nos tokens dos últimos ${dados.dias} dias`}>
+      <Bloco titulo={t('Tipos de token')} descricao={t('Parte de cada tipo nos tokens dos últimos {dias} dias', { dias: dados.dias })}>
         {TIPOS_TOKEN.map((t) => (
           <Barra key={t.chave} rotulo={t.rotulo} pct={(dados.porTipo[t.chave] / (totalTipos || 1)) * 100} cor={t.cor} valor={fmtTokens(dados.porTipo[t.chave])} />
         ))}

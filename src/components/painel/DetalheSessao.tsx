@@ -5,8 +5,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useJson } from '@/lib/dados'
 import { AGENTES, TIPOS_TOKEN, dataHora, duracao, evento, fmtInteiro, fmtReais, fmtTokens, mistura, nomeModelo, tipoDaFerramenta } from '@/lib/formato'
+import { local, t, tj } from '@/lib/idioma'
 import type { Detalhe } from '@/lib/tipos'
 import { AgenteBadge, BarraTokens, HaQuanto, IconeEvento, IrCanvas, PontoStatus, StatusBadge } from './comum'
+import { EsconderSessao } from './ExcluirSessao'
 
 export function DetalheSessao({ id, aoFechar, aoAbrir, aoIrCanvas }: { id: string | null; aoFechar: () => void; aoAbrir: (id: string) => void; aoIrCanvas?: (id: string) => void }) {
   const d = useJson<Detalhe>(id ? `/api/sessao/${encodeURIComponent(id)}` : null, 3000)
@@ -18,7 +20,7 @@ export function DetalheSessao({ id, aoFechar, aoAbrir, aoIrCanvas }: { id: strin
       <SheetContent className="gap-0 overflow-hidden p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
         {!pronto ? (
           <div className="grid gap-3 p-6">
-            <SheetHeader className="p-0"><SheetTitle>Carregando sessão</SheetTitle><SheetDescription>Lendo a conversa</SheetDescription></SheetHeader>
+            <SheetHeader className="p-0"><SheetTitle>{t('Carregando sessão')}</SheetTitle><SheetDescription>{t('Lendo a conversa')}</SheetDescription></SheetHeader>
             <Skeleton className="h-8 w-2/3" /><Skeleton className="h-24" /><Skeleton className="h-64" />
           </div>
         ) : (
@@ -30,7 +32,7 @@ export function DetalheSessao({ id, aoFechar, aoAbrir, aoIrCanvas }: { id: strin
                 <StatusBadge status={d.status} />
                 <span className="ml-auto font-mono text-xs text-muted-foreground">{d.nome || d.id.slice(0, 8)}</span>
               </div>
-              <SheetTitle className="text-xl leading-snug">{d.titulo || 'Sem título'}</SheetTitle>
+              <SheetTitle className="text-xl leading-snug">{d.titulo || t('Sem título')}</SheetTitle>
               <SheetDescription asChild>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
                   <span className="flex items-center gap-1"><FolderOpen className="size-3.5" />{d.pasta || d.projeto}</span>
@@ -40,16 +42,19 @@ export function DetalheSessao({ id, aoFechar, aoAbrir, aoIrCanvas }: { id: strin
                 </div>
               </SheetDescription>
               {/* fechada não tem cartão no canvas */}
-              {aoIrCanvas && d.status !== 'fechada' && <div><IrCanvas id={d.id} aoIr={aoIrCanvas} /></div>}
+              <div className="flex flex-wrap gap-2">
+                {aoIrCanvas && d.status !== 'fechada' && <IrCanvas id={d.id} aoIr={aoIrCanvas} />}
+                {d.papel === 'principal' && <EsconderSessao s={d} aoEsconder={aoFechar} />}
+              </div>
             </SheetHeader>
 
             <div className="grid grid-cols-2 gap-2 px-6 sm:grid-cols-5">
               {[
-                { r: 'Uso (valor API)', v: fmtReais(d.custoComSub), c: AGENTES[d.agente].cor },
+                { r: t('Uso (valor API)'), v: fmtReais(d.custoComSub), c: AGENTES[d.agente].cor },
                 { r: 'Tokens', v: fmtTokens(d.totalComSub), c: 'var(--tk-saida)' },
-                { r: 'Respostas', v: fmtInteiro(d.respostas), c: 'var(--tk-entrada)' },
-                { r: 'Arquivos editados', v: fmtInteiro(d.nArquivos), c: 'var(--ev-edicao)' },
-                { r: 'Erros', v: fmtInteiro(d.erros), c: 'var(--ev-erro)' },
+                { r: t('Respostas'), v: fmtInteiro(d.respostas), c: 'var(--tk-entrada)' },
+                { r: t('Arquivos editados'), v: fmtInteiro(d.nArquivos), c: 'var(--ev-edicao)' },
+                { r: t('Erros'), v: fmtInteiro(d.erros), c: 'var(--ev-erro)' },
               ].map((x, i) => (
                 <motion.div
                   key={x.r}
@@ -76,32 +81,32 @@ export function DetalheSessao({ id, aoFechar, aoAbrir, aoIrCanvas }: { id: strin
                 ))}
               </div>
               <div className="flex flex-wrap gap-x-4 text-[11px] text-muted-foreground">
-                <span>Início {dataHora(d.inicio)}</span>
-                <span>Última atividade <HaQuanto t={d.ultima} /></span>
-                <span>Duração {duracao((d.ultima || 0) - (d.inicio || 0))}</span>
+                <span>{t('Início {quando}', { quando: dataHora(d.inicio) })}</span>
+                <span>{tj('Última atividade {quando}', { quando: <HaQuanto t={d.ultima} /> })}</span>
+                <span>{t('Duração {duracao}', { duracao: duracao((d.ultima || 0) - (d.inicio || 0)) })}</span>
               </div>
             </div>
 
             <Tabs defaultValue={temResumo ? 'resumo' : 'atividade'} className="px-6 py-5">
               <TabsList className="w-full">
-                {temResumo && <TabsTrigger value="resumo">Resumo</TabsTrigger>}
-                <TabsTrigger value="atividade">Atividade</TabsTrigger>
-                <TabsTrigger value="arquivos">Arquivos ({d.arquivos.length})</TabsTrigger>
-                <TabsTrigger value="ferramentas">Ferramentas</TabsTrigger>
-                <TabsTrigger value="subagentes">Subagentes ({d.subagentes.length})</TabsTrigger>
+                {temResumo && <TabsTrigger value="resumo">{t('Resumo')}</TabsTrigger>}
+                <TabsTrigger value="atividade">{t('Atividade')}</TabsTrigger>
+                <TabsTrigger value="arquivos">{t('Arquivos ({n})', { n: d.arquivos.length })}</TabsTrigger>
+                <TabsTrigger value="ferramentas">{t('Ferramentas')}</TabsTrigger>
+                <TabsTrigger value="subagentes">{t('Subagentes ({n})', { n: d.subagentes.length })}</TabsTrigger>
               </TabsList>
 
               <TabsContent value="resumo" className="mt-3 grid gap-5">
                 <section className="grid gap-1.5">
-                  <h3 className="text-xs font-medium text-muted-foreground">Última resposta{d.ultimaResposta && ` · ${dataHora(d.ultimaResposta.t)}`}</h3>
+                  <h3 className="text-xs font-medium text-muted-foreground">{t('Última resposta')}{d.ultimaResposta && ` · ${dataHora(d.ultimaResposta.t)}`}</h3>
                   {d.ultimaResposta
                     ? <p className="max-h-80 overflow-y-auto rounded-lg bg-muted/40 p-3 text-xs leading-relaxed break-words whitespace-pre-wrap">{d.ultimaResposta.texto}</p>
-                    : <p className="text-sm text-muted-foreground">Ainda sem resposta.</p>}
+                    : <p className="text-sm text-muted-foreground">{t('Ainda sem resposta.')}</p>}
                 </section>
 
                 <section className="grid gap-1">
-                  <h3 className="text-xs font-medium text-muted-foreground">Commits ({d.commits.length})</h3>
-                  {d.commits.length === 0 && <p className="text-sm text-muted-foreground">Nenhum commit nesta sessão.</p>}
+                  <h3 className="text-xs font-medium text-muted-foreground">{t('Commits ({n})', { n: d.commits.length })}</h3>
+                  {d.commits.length === 0 && <p className="text-sm text-muted-foreground">{t('Nenhum commit nesta sessão.')}</p>}
                   {d.commits.map((c, i) => (
                     <div key={`${c.t}-${i}`} className="flex items-baseline gap-3 rounded-lg px-2 py-1 hover:bg-muted/50">
                       <span className="w-16 shrink-0 font-mono text-[11px] text-muted-foreground">{c.hash?.slice(0, 7) || '·'}</span>
@@ -112,9 +117,9 @@ export function DetalheSessao({ id, aoFechar, aoAbrir, aoIrCanvas }: { id: strin
                 </section>
 
                 <section className="grid gap-1">
-                  <h3 className="text-xs font-medium text-muted-foreground">Pedidos ({d.pedidos.length})</h3>
-                  {d.pedidos.length >= 50 && <p className="text-[11px] text-muted-foreground">O primeiro pedido e os 49 mais recentes.</p>}
-                  {d.pedidos.length === 0 && <p className="text-sm text-muted-foreground">Nenhum pedido.</p>}
+                  <h3 className="text-xs font-medium text-muted-foreground">{t('Pedidos ({n})', { n: d.pedidos.length })}</h3>
+                  {d.pedidos.length >= 50 && <p className="text-[11px] text-muted-foreground">{t('O primeiro pedido e os 49 mais recentes.')}</p>}
+                  {d.pedidos.length === 0 && <p className="text-sm text-muted-foreground">{t('Nenhum pedido.')}</p>}
                   <ol className="grid max-h-96 gap-1 overflow-y-auto">
                     {d.pedidos.map((p, i) => (
                       <li key={`${p.t}-${i}`} className="grid gap-0.5 rounded-lg px-2 py-1.5 hover:bg-muted/50">
@@ -135,7 +140,7 @@ export function DetalheSessao({ id, aoFechar, aoAbrir, aoIrCanvas }: { id: strin
                         <div className="flex items-center gap-2 text-[11px]">
                           <span className="font-medium" style={{ color: evento(e.tipo).cor }}>{evento(e.tipo).rotulo}</span>
                           {e.ferramenta && <span className="text-muted-foreground">{e.ferramenta}</span>}
-                          <span className="ml-auto text-muted-foreground">{new Date(e.t).toLocaleTimeString('pt-BR')}</span>
+                          <span className="ml-auto text-muted-foreground">{new Date(e.t).toLocaleTimeString(local())}</span>
                         </div>
                         <p className="text-xs leading-relaxed break-words">{e.texto}</p>
                       </div>
@@ -145,7 +150,7 @@ export function DetalheSessao({ id, aoFechar, aoAbrir, aoIrCanvas }: { id: strin
               </TabsContent>
 
               <TabsContent value="arquivos" className="mt-3 grid gap-1">
-                {d.arquivos.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Nenhum arquivo editado.</p>}
+                {d.arquivos.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">{t('Nenhum arquivo editado.')}</p>}
                 {d.arquivos.map((a) => (
                   <div key={a.arq} className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-muted/50">
                     <span className="h-5 w-1 rounded-full" style={{ background: 'var(--ev-edicao)' }} />
@@ -171,7 +176,7 @@ export function DetalheSessao({ id, aoFechar, aoAbrir, aoIrCanvas }: { id: strin
               </TabsContent>
 
               <TabsContent value="subagentes" className="mt-3 grid gap-1">
-                {d.subagentes.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Sem subagentes.</p>}
+                {d.subagentes.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">{t('Sem subagentes.')}</p>}
                 {d.subagentes.map((x) => (
                   <button key={x.id} onClick={() => aoAbrir(x.id)} className="flex items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-muted/50">
                     <PontoStatus status={x.status} />

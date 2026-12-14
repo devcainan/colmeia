@@ -1,7 +1,6 @@
 // Plugin do Vite: serve /api/* a partir do leitor, no mesmo servidor da página.
 import fs from 'node:fs'
 import path from 'node:path'
-import crypto from 'node:crypto'
 import os from 'node:os'
 import { iniciar, retrato, historico, detalhe, aoMudar, sessaoPorPid, sessaoAberta, continuacao, excluirSessao } from './leitor.mjs'
 import * as T from './terminais.mjs'
@@ -10,22 +9,11 @@ import { gerarHandoff } from './handoff.mjs'
 import { iniciarUsoDoPlano, usoDoPlano } from './uso-plano.mjs'
 import { iniciarAtualizacao, atualizacao, atualizar, conferirAgora, versaoAtual } from './atualizar.mjs'
 import { acessos, esquecerAcesso, linhaDoPc } from './putty-acesso.mjs'
-import { transcrever } from './transcrever.mjs'
+import { transcrever, estadoTranscritor, baixarTranscritor, apagarTranscritor } from './transcrever.mjs'
+import { anotarAcesso, arquivoProibido, chaveAtual, chaveCerta, chaveDoAmbiente, chaveValida, ehLocal, gerarChaveNova, ultimosAcessos, vigiarConexoes } from './acesso.mjs'
+import { ajustes, mudarAjustes } from './ajustes.mjs'
+import { iniciarBackup, rotasBackup } from './backup.mjs'
 
-const ARQ_CHAVE = path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, '$1')), '..', '.chave')
-
-function chaveDoPainel() {
-  if (process.env.PAINEL_CHAVE) return process.env.PAINEL_CHAVE
-  try { return fs.readFileSync(ARQ_CHAVE, 'utf8').trim() } catch { /* primeira vez */ }
-  const c = crypto.randomBytes(9).toString('base64url')
-  fs.writeFileSync(ARQ_CHAVE, c)
-  return c
-}
-
-function ehLocal(req) {
-  const ip = req.socket?.remoteAddress || ''
-  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1'
-}
 
 function json(res, corpo, status = 200) {
   res.statusCode = status
@@ -53,7 +41,7 @@ function lerBytes(req, limite = 25e6) {
   })
 }
 
-const tudo = () => ({ ...retrato(), canvas: T.lista(), planoClaude: usoDoPlano(), atualizacao: atualizacao() })
+const tudo = () => ({ ...retrato(), canvas: T.lista(), planoClaude: usoDoPlano(), atualizacao: atualizacao(), ajustes: ajustes() })
 
 // Formas do quadro (frame, retângulo, texto, imagem, lápis)
 async function rotasFormas(req, res, u) {
@@ -154,12 +142,24 @@ async function rotasTerminais(req, res, u) {
     // Configurações: rota própria para as regras não viajarem em toda atualização do canvas
     // WAV 16 kHz mono (o navegador converte): 120 MB dá uma hora de áudio
     if (u.pathname === '/api/transcrever' && req.method === 'POST') return json(res, { texto: await transcrever(await lerBytes(req, 120e6)) })
+    // Configurações > Áudio: o que está baixado; baixar roda em segundo plano (a aba acompanha pelo GET)
+    if (u.pathname === '/api/transcritor' && req.method === 'GET') return json(res, estadoTranscritor())
+    if (u.pathname === '/api/transcritor' && req.method === 'POST') return json(res, baixarTranscritor())
+    if (u.pathname === '/api/transcritor' && req.method === 'DELETE') return json(res, await apagarTranscritor())
+    // Configurações > Agentes: Claude, Codex e plink procurados agora
+    if (u.pathname === '/api/programas' && req.method === 'GET') return json(res, T.programas())
+    // Configurações > Acesso: só com a chave de agora (a trocada, aceita do próprio PC para os agentes abertos, não serve)
+    if (u.pathname.startsWith('/api/acesso')) {
+      if (!chaveCerta(u.searchParams.get('chave'))) return json(res, { erro: 'chave inválida' }, 401)
+      if (u.pathname === '/api/acesso' && req.method === 'GET') return json(res, { acessos: ultimosAcessos(), chaveDoAmbiente: chaveDoAmbiente() })
+      if (u.pathname === '/api/acesso/chave' && req.method === 'POST') return json(res, { chave: gerarChaveNova(req.socket) })
+    }
     // sessões salvas, o login de cada uma que já entra sem senha e a linha pública da chave deste PC
     if (u.pathname === '/api/putty' && req.method === 'GET') return json(res, { sessoes: T.sessoesPutty(), acessos: acessos(), chave: linhaDoPc() })
     if (u.pathname === '/api/putty/acesso' && req.method === 'DELETE') { esquecerAcesso(String((await lerCorpo(req)).sessao || '')); return json(res, { ok: true }) }
     if (u.pathname === '/api/putty/atalho' && req.method === 'POST') return json(res, T.criarAtalho(String((await lerCorpo(req)).sessao || '')))
     if (u.pathname === '/api/config' && req.method === 'GET') {
-      return json(res, { regras: T.regrasAtuais(), padrao: T.REGRAS_PADRAO, personalizadas: T.regrasAtuais() !== T.REGRAS_PADRAO, enderecos: enderecosDaRede(), versao: await versaoAtual() })
+      return json(res, { regras: T.regrasAtuais(), padrao: T.regrasPadrao(), personalizadas: T.regrasAtuais() !== T.regrasPadrao(), enderecos: enderecosDaRede(), versao: await versaoAtual() })
     }
     if (u.pathname === '/api/config/conferir' && req.method === 'POST') return json(res, { atualizacao: await conferirAgora(T.avisarJa) })
     // excluir sessão fechada: a conversa e os dados dela vão para a Lixeira
@@ -167,6 +167,10 @@ async function rotasTerminais(req, res, u) {
     if (sx && req.method === 'DELETE') return json(res, await excluirSessao(sx[1]))
     if (u.pathname === '/api/config' && req.method === 'PUT') { T.salvarRegras((await lerCorpo(req)).regras ?? null); return json(res, { ok: true }) }
     if (u.pathname === '/api/canvas' && req.method === 'PUT') { T.salvarCanvas(await lerCorpo(req)); return json(res, { ok: true }) }
+    if (u.pathname.startsWith('/api/canvas/backup')) return await rotasBackup(req, res, u)
+    // ajustes de todos os aparelhos (Configurações): o PUT manda só a parte que mudou
+    if (u.pathname === '/api/ajustes' && req.method === 'GET') return json(res, ajustes())
+    if (u.pathname === '/api/ajustes' && req.method === 'PUT') return json(res, mudarAjustes(await lerCorpo(req)))
     if (m && !m[2] && req.method === 'DELETE') return T.fechar(m[1]) ? json(res, { ok: true }) : json(res, { erro: 'terminal não encontrado' }, 404)
     if (m && !m[2] && req.method === 'PATCH') {
       const c = await lerCorpo(req)
@@ -196,17 +200,21 @@ async function rotasTerminais(req, res, u) {
   return json(res, { erro: 'rota desconhecida' }, 404)
 }
 
-function rotas(chave) {
+function rotas() {
   return (req, res, next) => {
-    if (!req.url?.startsWith('/api/')) return next()
+    if (!req.url?.startsWith('/api/')) return arquivoProibido(req.url) ? json(res, { erro: 'não encontrado' }, 404) : next()
     const u = new URL(req.url, 'http://painel')
-    const comChave = u.searchParams.get('chave') === chave
-    if (/^\/api\/(terminais|lider|canvas|blocos|ligacoes|formas|migrar|widgets|donos|atualizar|config|handoff|putty|transcrever|sessoes)/.test(u.pathname)) {
+    const ip = req.socket?.remoteAddress || ''
+    // a chave lida a cada pedido: trocada nas Configurações, vale na hora
+    const comChave = chaveValida(u.searchParams.get('chave'), ip)
+    anotarAcesso(ip, req.headers['user-agent'], comChave)
+    if (/^\/api\/(terminais|lider|canvas|blocos|ligacoes|formas|migrar|widgets|donos|atualizar|config|handoff|putty|transcrever|sessoes|ajustes|transcritor|programas|acesso)/.test(u.pathname)) {
       if (!comChave) return json(res, { erro: 'chave inválida' }, 401)
       // criar, apagar, ligar e desfazer aparecem na hora nos navegadores (antes esperavam o lote de 0,7 s)
       return rotasTerminais(req, res, u).finally(() => { if (req.method !== 'GET') T.avisarJa() })
     }
-    if (!ehLocal(req) && !comChave) return json(res, { erro: 'chave inválida' }, 401)
+    // leitura sem chave só do próprio PC, e só se as Configurações não pedirem a chave também aqui
+    if ((!ehLocal(ip) || ajustes().acesso.chaveLocal) && !comChave) return json(res, { erro: 'chave inválida' }, 401)
 
     if (u.pathname === '/api/agentes') return json(res, tudo())
     if (u.pathname === '/api/historico') return json(res, historico())
@@ -241,20 +249,20 @@ function enderecosDaRede() {
 }
 
 export function painelAgentes() {
-  let chave
   const ligar = (server) => {
-    chave = chaveDoPainel()
+    chaveAtual()
     iniciar()
     T.iniciarTerminais({ porPid: sessaoPorPid, aberta: sessaoAberta, continua: continuacao })
     iniciarUsoDoPlano()
+    iniciarBackup()
     iniciarAtualizacao(T.avisarJa)
-    if (server.httpServer) T.ligarWebSocket(server.httpServer, chave)
-    server.middlewares.use(rotas(chave))
+    if (server.httpServer) { vigiarConexoes(server.httpServer); T.ligarWebSocket(server.httpServer, chaveValida) }
+    server.middlewares.use(rotas())
     server.httpServer?.once('listening', () => {
       const porta = server.httpServer.address()?.port
       setTimeout(() => {
         console.log('\n  Painel dos agentes (abra com a chave):')
-        for (const ip of enderecosDaRede()) console.log(`  ➜ http://${ip}:${porta}/?chave=${chave}`)
+        for (const ip of enderecosDaRede()) console.log(`  ➜ http://${ip}:${porta}/?chave=${chaveAtual()}`)
         console.log('')
       }, 300)
     })

@@ -7,11 +7,14 @@ import os from 'node:os'
 import { execFile } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import { fileURLToPath } from 'node:url'
+import { ajustes } from './ajustes.mjs'
 
 const HOME = os.homedir()
 const DIR_CLAUDE = path.join(HOME, '.claude')
 const DIR_CODEX = path.join(HOME, '.codex')
-const DIAS = Number(process.env.PAINEL_DIAS || 30)
+// PAINEL_DIAS, se definido, manda no período; senão vale Configurações > Dados e período
+const DIAS_FIXO = Number(process.env.PAINEL_DIAS) || null
+const diasLidos = () => DIAS_FIXO || ajustes().dados.dias
 const MAX_EVENTOS = 150
 const BALDE = 5 * 60 * 1000
 const BLOCO = 4 * 1024 * 1024
@@ -26,7 +29,7 @@ const ouvintes = new Set()
 
 // ---------- utilidades ----------
 
-const limite = () => Date.now() - DIAS * 24 * HORA
+const limite = () => Date.now() - diasLidos() * 24 * HORA
 
 function curto(txt, n = 140) {
   if (!txt) return ''
@@ -161,20 +164,35 @@ function custoCodex(modelo, d) {
     d.cacheLeitura * (p.cacheLeitura ?? p.entrada)) / 1e6
 }
 
+// busca sempre (o euro serve até com o dólar fixo); a que vale na tela sai de cotacaoEfetiva
 async function atualizarCotacao() {
-  const fixa = Number(process.env.PAINEL_DOLAR)
-  if (fixa > 0) { cotacao = { valor: fixa, em: Date.now(), fonte: 'PAINEL_DOLAR' }; return }
   try {
-    const r = await fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL', { signal: AbortSignal.timeout(8000) })
-    const j = (await r.json())?.USDBRL
-    const v = Number(j?.bid)
+    const r = await fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-BRL', { signal: AbortSignal.timeout(8000) })
+    const j = await r.json()
+    const v = Number(j?.USDBRL?.bid)
+    const eur = Number(j?.EURBRL?.bid)
     if (v > 0) {
-      cotacao = { valor: v, em: Number(j.timestamp) * 1000 || Date.now(), fonte: 'AwesomeAPI (USD-BRL)' }
+      cotacao = { valor: v, euro: eur > 0 ? eur : cotacao?.euro ?? null, em: Number(j.USDBRL.timestamp) * 1000 || Date.now(), fonte: 'AwesomeAPI (USD-BRL)' }
       fs.writeFileSync(ARQ_COTACAO, JSON.stringify(cotacao))
       versao++
       avisar()
     }
   } catch { /* sem rede: fica a última cotação salva */ }
+}
+
+/** Reais por dólar que valem na tela: PAINEL_DOLAR, se definido; senão a fixa das Configurações; senão a da AwesomeAPI. */
+export function cotacaoEfetiva(api = cotacao, custo = ajustes().custo, env = process.env.PAINEL_DOLAR) {
+  if (Number(env) > 0) return { ...api, valor: Number(env), em: api?.em ?? Date.now(), fonte: 'PAINEL_DOLAR' }
+  if (custo.cotacao === 'fixa') return { ...api, valor: custo.dolar, em: api?.em ?? Date.now(), fonte: 'cotação fixa' }
+  return api
+}
+
+/** Custo real por mês, em reais: o valor de cada assinatura nas Configurações ou, vazio, o do precos.json. */
+export function planoMensal(p = precos.plano || {}, custo = ajustes().custo) {
+  const padrao = { claude: p.claude ?? p.valorMensalReais ?? 0, codex: p.codex ?? 0 }
+  const claude = custo.claude ?? padrao.claude
+  const codex = custo.codex ?? padrao.codex
+  return { valorMensalReais: claude + codex, claude, codex, padrao, descricao: p.descricao }
 }
 
 // Resumo da sessão (o que foi pedido, a última resposta e os commits): fica fora dos 150 eventos para não sumir numa noite longa
@@ -704,6 +722,16 @@ function projetoDe(s) {
 
 function inicioDoDia() { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime() }
 
+/** Escondidas em Configurações > Dados e período (pelo id ou pelo projeto): somem do painel, nada é apagado. Subagente segue a sessão dele. */
+export function filtroEscondidas({ projetos, sessoes: ids }, porId = (id) => sessoes.get(id)) {
+  const p = new Set(projetos)
+  const i = new Set(ids)
+  return (s) => {
+    const dono = (s.pai && porId(s.pai)) || s
+    return i.has(dono.id) || i.has(s.pai) || p.has(projetoDe(dono))
+  }
+}
+
 function custoDesde(s, desde) {
   let v = 0
   for (const [k, b] of s.baldes) if (k >= desde) v += b.usd
@@ -751,6 +779,7 @@ function mapaFilhos() {
 }
 
 export function retrato() {
+  const oculta = filtroEscondidas(ajustes().dados)
   const agora = Date.now()
   const hoje = new Date(); hoje.setHours(0, 0, 0, 0)
   const ini24 = Math.floor((agora - 23 * HORA) / HORA) * HORA
@@ -763,6 +792,7 @@ export function retrato() {
   const vivas = []
   const porAgente = { claude: { tokens: 0, custo: 0 }, codex: { tokens: 0, custo: 0 } }
   for (const s of sessoes.values()) {
+    if (oculta(s)) continue
     tokensTotal += total(s.tokens)
     custoTotal += s.custo
     porAgente[s.agente].tokens += total(s.tokens)
@@ -793,9 +823,9 @@ export function retrato() {
   feed.sort((a, b) => b.t - a.t)
   const ordem = { trabalhando: 0, parada: 1, fechada: 2 }
   vivas.sort((a, b) => ordem[a.status] - ordem[b.status] || (b.ultima || 0) - (a.ultima || 0))
-  const todas = [...sessoes.values()]
+  const todas = [...sessoes.values()].filter((s) => !oculta(s))
   return {
-    geradoEm: agora, versao, dias: DIAS,
+    geradoEm: agora, versao, dias: diasLidos(),
     resumo: {
       abertas: todas.filter((s) => s.papel === 'principal' && statusDe(s) !== 'fechada').length,
       trabalhando: todas.filter((s) => statusDe(s) === 'trabalhando').length,
@@ -803,9 +833,19 @@ export function retrato() {
       tokensHoje, tokensTotal, ferramentasHora, custoHoje, custoTotal, semPreco,
       sessoesPeriodo: todas.filter((s) => s.papel === 'principal').length,
     },
-    cotacao,
+    cotacao: cotacaoEfetiva(),
     precosFonte: precos.fonte || null,
-    plano: precos.plano || null,
+    plano: planoMensal(),
+    // Configurações > Dados e período
+    leitura: {
+      diasFixo: DIAS_FIXO,
+      pastas: { claude: fs.existsSync(path.join(DIR_CLAUDE, 'projects')), codex: fs.existsSync(path.join(DIR_CODEX, 'sessions')) },
+      projetos: [...new Set([...sessoes.values()].filter((s) => s.papel === 'principal').map(projetoDe))].sort(),
+      escondidas: ajustes().dados.sessoes.map((id) => {
+        const s = sessoes.get(id)
+        return { id, titulo: s ? rotuloDe(s) : null, agente: s?.agente ?? null, projeto: s ? projetoDe(s) : null, ultima: s?.ultima ?? null }
+      }),
+    },
     limitesCodex,
     porAgente,
     sessoes: vivas,
@@ -820,8 +860,9 @@ export function retrato() {
 
 export function historico() {
   const filhos = mapaFilhos()
+  const oculta = filtroEscondidas(ajustes().dados)
   return [...sessoes.values()]
-    .filter((s) => s.papel === 'principal' && s.ultima)
+    .filter((s) => s.papel === 'principal' && s.ultima && !oculta(s))
     .map((s) => {
       const r = resumoSessao(s, filhos)
       delete r.faisca
@@ -933,13 +974,33 @@ export function continuacao(id) {
 
 export function aoMudar(f) { ouvintes.add(f); return () => ouvintes.delete(f) }
 
+// período ou agentes mudaram nas Configurações: o que saiu some da memória e o que entrou é lido já, sem reiniciar
+let lidoCom = null
+function conferirLeitura() {
+  const d = ajustes().dados
+  const agora = { dias: diasLidos(), claude: d.claude, codex: d.codex }
+  const antes = lidoCom
+  lidoCom = agora
+  if (!antes) return false
+  if (agora.dias < antes.dias || (antes.claude && !agora.claude) || (antes.codex && !agora.codex)) {
+    arquivos.clear()
+    sessoes.clear()
+    if (!agora.codex) limitesCodex = null
+    return true
+  }
+  // período maior ou agente ligado: a varredura lê só o que faltava
+  return agora.dias !== antes.dias || agora.claude !== antes.claude || agora.codex !== antes.codex
+}
+
 export function varrer() {
   lerPrecos()
+  const r = conferirLeitura()
+  const d = ajustes().dados
   const a = lerAbertasClaude()
-  const b = varrerClaude()
-  const c = varrerCodex()
-  if (a || b || c) { versao++; avisar() }
-  return a || b || c
+  const b = d.claude && varrerClaude()
+  const c = d.codex && varrerCodex()
+  if (a || b || c || r) { versao++; avisar() }
+  return !!(a || b || c || r)
 }
 
 let iniciado = false

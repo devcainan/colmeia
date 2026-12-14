@@ -4,11 +4,10 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { api, enviar } from '@/lib/dados'
 import { copiarTexto, dataUrlDe, montarArea, type ItemArea } from '@/lib/area'
+import { t } from '@/lib/idioma'
 
 /** ligados: notas, checklists e formas ligadas ao nó, em posição absoluta; imagem e vídeo ainda com a url daqui. */
 export type AlvoHandoff = { sessao: string; agente: 'claude' | 'codex'; titulo: string; pasta: string; x: number; y: number; ligados: ItemArea[] }
-
-const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
 
 /**
  * "Gerar handoff": uma cópia da conversa escreve o resumo no servidor (sem tocar no agente) e esta janela o põe
@@ -81,7 +80,7 @@ export function JanelaHandoff({ alvo, aoFechar }: { alvo: AlvoHandoff; aoFechar:
   const copiar = () => {
     if (!pronto) return
     if (copiarTexto(json())) setCopiado(true)
-    else setErro('O navegador não deixou copiar. Clique em Copiar de novo ou use Ctrl+C.')
+    else setErro(t('O navegador não deixou copiar. Clique em Copiar de novo ou use Ctrl+C.'))
   }
 
   const contagem = (ligados ?? []).reduce<Record<string, number>>((m, i) => {
@@ -89,8 +88,15 @@ export function JanelaHandoff({ alvo, aoFechar }: { alvo: AlvoHandoff; aoFechar:
     m[k] = (m[k] || 0) + 1
     return m
   }, {})
-  const NOMES: Record<string, [string, string]> = { nota: ['nota', 'notas'], checklist: ['checklist', 'checklists'], imagem: ['imagem', 'imagens'], video: ['vídeo', 'vídeos'], forma: ['forma', 'formas'], widget: ['widget', 'widgets'] }
-  const junto = Object.entries(contagem).map(([k, n]) => plural(n, ...NOMES[k]))
+  const NOMES: Record<string, (n: number) => string> = {
+    nota: (n) => (n === 1 ? t('1 nota') : t('{n} notas', { n })),
+    checklist: (n) => (n === 1 ? t('1 checklist') : t('{n} checklists', { n })),
+    imagem: (n) => (n === 1 ? t('1 imagem') : t('{n} imagens', { n })),
+    video: (n) => (n === 1 ? t('1 vídeo') : t('{n} vídeos', { n })),
+    forma: (n) => (n === 1 ? t('1 forma') : t('{n} formas', { n })),
+    widget: (n) => (n === 1 ? t('1 widget') : t('{n} widgets', { n })),
+  }
+  const junto = Object.entries(contagem).map(([k, n]) => NOMES[k](n))
 
   return (
     <div className="fixed inset-0 z-[60] grid place-items-center bg-black/60 p-4 backdrop-blur-[2px] animate-in fade-in-0">
@@ -99,37 +105,37 @@ export function JanelaHandoff({ alvo, aoFechar }: { alvo: AlvoHandoff; aoFechar:
         <div className="flex items-start gap-3">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted"><ClipboardCopy className="size-4.5" /></span>
           <div className="grid min-w-0 gap-1">
-            <h2 id="handoff-titulo" className="truncate text-sm font-medium">Handoff de {alvo.titulo}</h2>
-            <p className="text-xs text-muted-foreground">Uma cópia da conversa escreve o resumo; o agente não é interrompido. Cole com Ctrl+V no canvas de qualquer Colmeia.</p>
+            <h2 id="handoff-titulo" className="truncate text-sm font-medium">{t('Handoff de {titulo}', { titulo: alvo.titulo })}</h2>
+            <p className="text-xs text-muted-foreground">{t('Uma cópia da conversa escreve o resumo; o agente não é interrompido. Cole com Ctrl+V no canvas de qualquer Colmeia.')}</p>
           </div>
         </div>
 
         {erro ? (
           <div className="grid gap-2">
             <p className="text-xs text-destructive">{erro}</p>
-            {!texto && <Button size="sm" variant="outline" className="justify-self-start" onClick={() => setTentativa((n) => n + 1)}>Tentar de novo</Button>}
+            {!texto && <Button size="sm" variant="outline" className="justify-self-start" onClick={() => setTentativa((n) => n + 1)}>{t('Tentar de novo')}</Button>}
           </div>
         ) : null}
         {!texto && !erro && (
           <p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
-            <Loader2 className="size-3.5 animate-spin" />Gerando o handoff de {alvo.titulo}… Leva de 30 s a 1 min; conversas longas, alguns minutos.
+            <Loader2 className="size-3.5 animate-spin" />{t('Gerando o handoff de {titulo}… Leva de 30 s a 1 min; conversas longas, alguns minutos.', { titulo: alvo.titulo })}
           </p>
         )}
         {texto !== null && (
           <>
             <Textarea ref={caixa} value={texto} onChange={(e) => { setTexto(e.target.value); setCopiado(false) }} spellCheck={false}
-              className="h-80 resize-y font-mono text-xs leading-relaxed" aria-label="Texto do handoff" />
+              className="h-80 resize-y font-mono text-xs leading-relaxed" aria-label={t('Texto do handoff')} />
             <div className="grid gap-1 text-xs text-muted-foreground">
-              {junto.length > 0 && <p>Vai junto, ligado à sessão: {junto.join(', ')}.</p>}
-              {fora > 0 && <p>{plural(fora, 'arquivo grande ficou', 'arquivos grandes ficaram')} fora da cópia (acima de 20 MB).</p>}
-              {copiado && <p style={{ color: 'var(--ok)' }}>Copiado. Cole com Ctrl+V no canvas de qualquer Colmeia.</p>}
+              {junto.length > 0 && <p>{t('Vai junto, ligado à sessão: {lista}.', { lista: junto.join(', ') })}</p>}
+              {fora > 0 && <p>{fora === 1 ? t('1 arquivo grande ficou fora da cópia (acima de 20 MB).') : t('{n} arquivos grandes ficaram fora da cópia (acima de 20 MB).', { n: fora })}</p>}
+              {copiado && <p style={{ color: 'var(--ok)' }}>{t('Copiado. Cole com Ctrl+V no canvas de qualquer Colmeia.')}</p>}
             </div>
           </>
         )}
 
         <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={aoFechar}>Fechar</Button>
-          <Button size="sm" disabled={!pronto} onClick={copiar} className="gap-1.5"><ClipboardCopy className="size-3.5" />Copiar</Button>
+          <Button variant="outline" size="sm" onClick={aoFechar}>{t('Fechar')}</Button>
+          <Button size="sm" disabled={!pronto} onClick={copiar} className="gap-1.5"><ClipboardCopy className="size-3.5" />{t('Copiar')}</Button>
         </div>
       </div>
     </div>

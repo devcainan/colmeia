@@ -1,9 +1,11 @@
 // Limites do plano do Claude, os mesmos do /usage: roda `claude -p /usage` (comando local, não usa modelo)
-// a cada 3 minutos numa pasta própria e apaga a conversa que ele grava, para não virar sessão no painel.
+// a cada 1, 3 ou 10 minutos (Configurações > Plano e custo, onde também desliga) numa pasta própria e apaga a conversa
+// que ele grava, para não virar sessão no painel.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { execFile } from 'node:child_process'
+import { ajustes, aoMudarAjustes } from './ajustes.mjs'
 
 const CLAUDE = [path.join(os.homedir(), '.local', 'bin', 'claude.exe')].find((f) => fs.existsSync(f)) || 'claude'
 export const DIR_USO = path.join(os.homedir(), '.painel-agentes', 'uso')
@@ -91,6 +93,7 @@ function ler() {
   execFile(CLAUDE, ['-p', '/usage'], { cwd: DIR_USO, env, timeout: 90000, windowsHide: true, maxBuffer: 2e6 }, (e, out) => {
     lendo = false
     limparRastro()
+    if (!ajustes().custo.lerUso) return // desligado enquanto lia
     const r = interpretar(String(out || ''))
     const tipo = lerTipo()
     const status = r.limites.length ? null : lerStatus()
@@ -100,8 +103,20 @@ function ler() {
   })
 }
 
-export function iniciarUsoDoPlano() {
+let relogio = null
+const DESLIGADA = 'leitura desligada em Configurações > Plano e custo'
+function agendar() {
+  clearInterval(relogio)
+  const { lerUso, intervalo } = ajustes().custo
+  if (!lerUso) { estado = { limites: [], tipo: lerTipo(), erro: DESLIGADA, em: Date.now() }; return }
+  if (estado?.erro === DESLIGADA) estado = null // religada: "lendo o /usage…" até a primeira leitura
   ler()
-  setInterval(ler, 3 * 60e3).unref()
+  relogio = setInterval(ler, intervalo * 60e3)
+  relogio.unref()
+}
+
+export function iniciarUsoDoPlano() {
+  agendar()
+  aoMudarAjustes((novo, antes) => { if (novo.custo.lerUso !== antes.custo.lerUso || novo.custo.intervalo !== antes.custo.intervalo) agendar() })
 }
 export const usoDoPlano = () => estado

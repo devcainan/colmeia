@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { execFile, execFileSync } from 'node:child_process'
 import { cicloWidgets, ligarWidgets, listaWidgets, widgetExiste } from './widgets.mjs'
 import { acessoDe, chaveDoPc, comandoInstalar, guardarAcesso, testarAcesso, usuarioDaTela } from './putty-acesso.mjs'
+import { ajustes, aoMudarAjustes, linguaDosAgentes, naLingua } from './ajustes.mjs'
 import pty from 'node-pty'
 import headless from '@xterm/headless'
 import serialize from '@xterm/addon-serialize'
@@ -27,12 +28,48 @@ const STATUS = path.join(DIR, 'status-plano.mjs').replace(/\\/g, '/')
 function temStatusLine() {
   try { return !!JSON.parse(fs.readFileSync(path.join(os.homedir(), '.claude', 'settings.json'), 'utf8')).statusLine } catch { return false }
 }
-export const REGRAS_PADRAO = fs.readFileSync(path.join(DIR, 'regras-padrao.md'), 'utf8')
+// regras padrão no idioma dos agentes (Configurações > Idioma); as que a pessoa escreveu não se traduzem
+const REGRAS = Object.fromEntries(['pt', 'en', 'es'].map((l) => [l, fs.readFileSync(path.join(DIR, l === 'pt' ? 'regras-padrao.md' : `regras-padrao.${l}.md`), 'utf8')]))
+export const regrasPadrao = () => REGRAS[linguaDosAgentes()] ?? REGRAS.pt
+export const ehRegraPadrao = (texto) => Object.values(REGRAS).includes(texto)
 // ferramentas do painel que só mexem no canvas: sem pedir permissão. As que mexem em outros terminais continuam pedindo.
 export const LIBERADAS = ['criar_nota', 'editar_nota', 'criar_checklist', 'adicionar_itens', 'marcar_item', 'ver_canvas', 'ver_imagens', 'abrir_git', 'abrir_pagina', 'mostrar_video']
 
-export const CLAUDE = [path.join(os.homedir(), '.local', 'bin', 'claude.exe')].find((f) => fs.existsSync(f)) || 'claude.exe'
-const PLINK = [path.join(process.env.ProgramFiles || 'C:/Program Files', 'PuTTY', 'plink.exe')].find((f) => fs.existsSync(f)) || 'plink.exe'
+// ---------- Programas, modelo e permissões (Configurações > Agentes) ----------
+
+// caminho vazio nas Configurações: o lugar de sempre e depois o PATH
+const noPath = (nome) => (process.env.PATH || '').split(path.delimiter).filter(Boolean).map((d) => path.join(d, nome))
+const LUGARES = {
+  claude: () => [path.join(os.homedir(), '.local', 'bin', 'claude.exe'), ...noPath('claude.exe')],
+  codex: () => [path.join(process.env.APPDATA || '', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js'), ...noPath('codex.exe')],
+  plink: () => [path.join(process.env.ProgramFiles || 'C:/Program Files', 'PuTTY', 'plink.exe'), ...noPath('plink.exe')],
+}
+const existe = (f, tipo) => { try { return fs.statSync(f)[tipo]() } catch { return false } }
+
+/** Claude, Codex ou plink: o caminho das Configurações ou, vazio, o primeiro que achar sozinho (procura a cada chamada). */
+export function programa(nome, caminhos = ajustes().agentes.caminhos) {
+  const lista = caminhos[nome] ? [caminhos[nome]] : LUGARES[nome]()
+  const achado = lista.find((f) => existe(f, 'isFile'))
+  return { caminho: achado || lista[0], achou: !!achado, sozinho: !caminhos[nome] }
+}
+
+/** Programa e o começo dos argumentos: .js roda pelo node deste servidor. */
+export function comoRodar(nome, caminhos) {
+  const { caminho } = programa(nome, caminhos)
+  return /\.js$/i.test(caminho) ? { arquivo: process.execPath, args: [caminho] } : { arquivo: caminho, args: [] }
+}
+
+/** O que a aba Agentes mostra: cada programa e a pasta inicial, conferidos agora. */
+export function programas() {
+  const { pasta } = ajustes().agentes
+  return { claude: programa('claude'), codex: programa('codex'), plink: programa('plink'), pasta: { caminho: pasta, achou: !pasta || existe(pasta, 'isDirectory') } }
+}
+
+/** Modelo e permissões ao abrir. Pular permissões nunca: só "aceitar edições", e só no Claude (o Codex não tem igual). */
+export function opcoesDoAgente(tipo, modo, a = ajustes().agentes) {
+  if (tipo === 'codex') return a.modeloCodex && a.modeloCodex !== 'padrao' ? ['-m', a.modeloCodex] : []
+  return [...(a.modeloClaude !== 'padrao' ? ['--model', a.modeloClaude] : []), ...(modo === 'acceptEdits' ? ['--permission-mode', 'acceptEdits'] : [])]
+}
 
 /** Nomes das sessões salvas no PuTTY, a partir da saída do reg query (o PuTTY grava espaço e símbolos como %XX). */
 export function lerSessoesPutty(saida) {
@@ -66,13 +103,11 @@ export function criarAtalho(sessao) {
     '$s.Save()', '$l',
   ].join('; ')
   const pasta = path.join(DIR, '..')
-  const env = { ...process.env, COLMEIA_SESSAO: sessao, COLMEIA_VBS: path.join(pasta, 'abrir.vbs'), COLMEIA_PASTA: pasta, COLMEIA_ICONE: path.join(path.dirname(PLINK), 'putty.exe') }
+  const env = { ...process.env, COLMEIA_SESSAO: sessao, COLMEIA_VBS: path.join(pasta, 'abrir.vbs'), COLMEIA_PASTA: pasta, COLMEIA_ICONE: path.join(path.dirname(programa('plink').caminho), 'putty.exe') }
   // -EncodedCommand: as aspas do script não passam pela linha de comando do Windows
   const codificado = Buffer.from(script, 'utf16le').toString('base64')
   return { arquivo: execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', codificado], { env, encoding: 'utf8', windowsHide: true, timeout: 20000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() }
 }
-
-export const CODEX_JS = path.join(process.env.APPDATA || '', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js')
 
 // O que a sessão que subiu o painel deixou no ambiente e não pode vazar para os terminais
 export const HERDADAS = /^(CLAUDECODE|CLAUDE_PID|CLAUDE_CODE_(CHILD_SESSION|ENTRYPOINT|MESSAGING_SOCKET|MESSAGING_TOKEN|SESSION_ATTENDED|SESSION_ID|SSE_PORT))$/
@@ -98,15 +133,17 @@ export function extrasDoAgente(tipo, regras) {
   ]
 }
 
-export function regrasAtuais() { return canvas.regras ?? REGRAS_PADRAO }
+export function regrasAtuais() { return canvas.regras ?? regrasPadrao() }
 
 function gravarRegras() { fs.writeFileSync(ARQ_REGRAS, regrasAtuais()) }
+// trocou o idioma dos agentes: o arquivo do --append-system-prompt-file passa a ter as regras padrão no novo
+aoMudarAjustes((novo, antes) => { if (linguaDosAgentes(novo) !== linguaDosAgentes(antes)) gravarRegras() })
 
 /** null, vazio ou igual ao padrão volta ao padrão. Vale para as sessões abertas depois. */
 export function salvarRegras(texto) {
   const t = texto == null ? '' : String(texto)
   if (t.length > 20000) throw new Error('as regras passam de 20 mil caracteres')
-  canvas.regras = !t.trim() || t === REGRAS_PADRAO ? null : t
+  canvas.regras = !t.trim() || ehRegraPadrao(t) ? null : t
   gravarRegras()
   gravar()
 }
@@ -189,7 +226,7 @@ export function comandoPutty(sessao, acesso = null) {
   return {
     arquivo: 'cmd.exe',
     args: `/d /v:on /c "chcp 65001 >nul & "!PLINK_EXE!" -load "!PUTTY_SESSAO!"${comChave}"`,
-    env: { PLINK_EXE: PLINK, PUTTY_SESSAO: sessao, ...(acesso && { PUTTY_USUARIO: acesso.usuario, PUTTY_CHAVE: acesso.chave }) },
+    env: { PLINK_EXE: programa('plink').caminho, PUTTY_SESSAO: sessao, ...(acesso && { PUTTY_USUARIO: acesso.usuario, PUTTY_CHAVE: acesso.chave }) },
   }
 }
 
@@ -199,12 +236,15 @@ function abrirProcesso(t, { prompt, retomar } = {}) {
   // COLMEIA_DONO passa para tudo que roda embaixo do terminal (até quem tira o PAINEL_TERMINAL do ambiente):
   // a sessão do Claude aberta por este agente se apresenta como dele (mcp.mjs) e fica presa embaixo dele no canvas
   Object.assign(env, { TERM: 'xterm-256color', COLORTERM: 'truecolor', PAINEL_TERMINAL: t.id, COLMEIA_DONO: t.id })
+  // a porta em que a Colmeia está agora (a das Configurações só vale depois de reiniciar): o MCP e o equipe.mjs falam com ela
+  const porta = httpAtual?.address()?.port
+  if (porta) env.PAINEL_PORTA = String(porta)
   const texto = prompt ? String(prompt).replace(/\r\n/g, '\n') : null
   let arquivo, args
   if (t.tipo === 'claude') {
-    arquivo = CLAUDE
-    args = []
-    if (t.modo === 'acceptEdits') args.push('--permission-mode', 'acceptEdits')
+    const p = comoRodar('claude')
+    arquivo = p.arquivo
+    args = [...p.args, ...opcoesDoAgente('claude', t.modo)]
     // o equipe.mjs só fala com o painel: abrir trabalhadores (líder) e marcar checklists do canvas
     // com '=' numa peça só: separado, o --allowedTools aceita vários valores e engolia o prompt que vem depois
     // (o chat novo da passagem de contexto, o líder e os trabalhadores abriam sem o pedido)
@@ -212,15 +252,16 @@ function abrirProcesso(t, { prompt, retomar } = {}) {
     // conversa que está rodando em segundo plano: abre a mesma com attach; --resume abriria outra cópia trabalhando junto
     const atual = retomar ? continuacao(retomar) : null
     if (atual && sessaoAberta(atual)?.bg) {
-      args = ['attach', atual.slice(0, 8)] // o attach só aceita o id curto do job, não o da sessão inteira
+      args = [...p.args, 'attach', atual.slice(0, 8)] // o attach só aceita o id curto do job, não o da sessão inteira
       t.sessao = atual
     } else {
       if (retomar) args.push('--resume', retomar)
       if (texto) args.push(texto)
     }
   } else if (t.tipo === 'codex') {
-    arquivo = process.execPath
-    args = [CODEX_JS, ...extrasDoAgente('codex', regrasAtuais()), ...(texto ? [texto] : [])]
+    const p = comoRodar('codex')
+    arquivo = p.arquivo
+    args = [...p.args, ...opcoesDoAgente('codex', t.modo), ...extrasDoAgente('codex', regrasAtuais()), ...(texto ? [texto] : [])]
   } else if (t.tipo === 'putty') {
     // plink é o PuTTY de linha de comando: usa endereço, porta e chaves já aceitas da sessão salva; senha no terminal
     const c = comandoPutty(t.putty, acessoDe(t.putty))
@@ -265,7 +306,7 @@ function registro(dados) {
     tipo: ['claude', 'codex', 'shell', 'git', 'putty'].includes(dados.tipo) ? dados.tipo : 'claude',
     putty: typeof dados.putty === 'string' ? dados.putty : null,
     titulo: String(dados.titulo || '').slice(0, 80) || null,
-    cwd: dados.cwd, papel: dados.papel || null, pai: dados.pai || null, modo: dados.modo || 'default',
+    cwd: dados.cwd, papel: dados.papel || null, pai: dados.pai || null, modo: ['default', 'acceptEdits'].includes(dados.modo) ? dados.modo : ajustes().agentes.permissoes,
     paiSessao: typeof dados.paiSessao === 'string' ? dados.paiSessao.slice(0, 64) : null,
     criadoEm: dados.criadoEm || Date.now(), chat: dados.chat || 1, sessao: dados.sessao || null,
     cols: 120, rows: 32, clientes: new Set(), avisos: [], handoff: null, ultimoHandoff: 0,
@@ -275,7 +316,9 @@ function registro(dados) {
 }
 
 function pastaValida(cwd) {
-  const p = cwd ? path.resolve(String(cwd)) : os.homedir()
+  // sem pasta: a pasta inicial das Configurações (Agentes), se existir, ou a do usuário
+  if (!cwd) return pastaOuReserva(ajustes().agentes.pasta, null)
+  const p = path.resolve(String(cwd))
   try { if (fs.statSync(p).isDirectory()) return p } catch { /* não existe */ }
   throw new Error(`pasta não encontrada: ${p}`)
 }
@@ -302,10 +345,18 @@ export function pastaOuReserva(pasta, reserva) {
 }
 
 /** Primeira mensagem da sessão colada de outra Colmeia: ler o handoff gravado e seguir dali. */
-export function pedidoColado({ arquivo, pastaOriginal, pastaUsada, checklists }) {
-  let p = `Você continua um trabalho começado em outra sessão, possivelmente em outro PC. Leia primeiro ${arquivo}, que tem o objetivo, o que já foi feito e o próximo passo, e siga a partir dali.`
-  if (pastaOriginal && path.resolve(pastaOriginal) !== path.resolve(pastaUsada)) p += ` A pasta original era ${pastaOriginal}, que não existe neste PC; você está em ${pastaUsada}.`
-  if (checklists.length) p += `\nSuas checklists no canvas: ${checklists.map((c) => `${c.titulo} (id ${c.id})`).join('; ')}.`
+export function pedidoColado({ arquivo, pastaOriginal, pastaUsada, checklists, lingua = linguaDosAgentes() }) {
+  const em = (pt, en, es) => naLingua(pt, en, es, lingua)
+  let p = em(`Você continua um trabalho começado em outra sessão, possivelmente em outro PC. Leia primeiro ${arquivo}, que tem o objetivo, o que já foi feito e o próximo passo, e siga a partir dali.`,
+    `You are continuing work started in another session, possibly on another PC. First read ${arquivo}, which has the goal, what has been done and the next step, and continue from there.`,
+    `Continúas un trabajo empezado en otra sesión, posiblemente en otro PC. Lee primero ${arquivo}, que tiene el objetivo, lo que ya se hizo y el siguiente paso, y sigue desde ahí.`)
+  if (pastaOriginal && path.resolve(pastaOriginal) !== path.resolve(pastaUsada)) {
+    p += em(` A pasta original era ${pastaOriginal}, que não existe neste PC; você está em ${pastaUsada}.`,
+      ` The original folder was ${pastaOriginal}, which does not exist on this PC; you are in ${pastaUsada}.`,
+      ` La carpeta original era ${pastaOriginal}, que no existe en este PC; estás en ${pastaUsada}.`)
+  }
+  const lista = checklists.map((c) => `${c.titulo} (id ${c.id})`).join('; ')
+  if (checklists.length) p += em(`\nSuas checklists no canvas: ${lista}.`, `\nYour checklists on the canvas: ${lista}.`, `\nTus checklists en el canvas: ${lista}.`)
   return p
 }
 
@@ -369,7 +420,9 @@ export async function migrar(sessao, pai = null) {
   return criar({
     // sem título fixo: o nó mostra o título da conversa (e acompanha se ele mudar)
     tipo: 'claude', cwd: a.cwd || undefined, retomar: sessao, pai: pai || undefined,
-    prompt: trabalhando ? 'Esta conversa foi movida para o canvas do painel no meio de um trabalho. Continue exatamente de onde parou.' : undefined,
+    prompt: trabalhando ? naLingua('Esta conversa foi movida para o canvas do painel no meio de um trabalho. Continue exatamente de onde parou.',
+      'This conversation was moved to the panel canvas in the middle of a task. Continue exactly where you left off.',
+      'Esta conversación se movió al canvas del panel en medio de un trabajo. Continúa exactamente donde lo dejaste.') : undefined,
   })
 }
 
@@ -478,7 +531,7 @@ export async function entrarSemSenha(id) {
     usuario = usuarioDaTela(textoDaTela(t, 80), marca)
   }
   if (!usuario) throw new Error('o servidor não respondeu ao comando; veja o que apareceu no PuTTY')
-  const erro = await testarAcesso(PLINK, t.putty, usuario)
+  const erro = await testarAcesso(programa('plink').caminho, t.putty, usuario)
   if (erro) throw new Error(`a chave foi para o servidor, mas ele não deixou entrar com ela (${erro})`)
   guardarAcesso(t.putty, usuario)
   return { usuario }
@@ -530,6 +583,19 @@ export function salvarCanvas({ posicoes, handoff }) {
     }
     avisar()
   }
+  gravar()
+}
+
+// ---------- Backup (servidor/backup.mjs) ----------
+
+/** Cópia do canvas de agora, para o backup. */
+export const fotoDoCanvas = () => structuredClone(canvas)
+/** Troca o canvas pelo restaurado no mesmo objeto (os widgets guardam a referência); os terminais abertos seguem abertos. */
+export function restaurarCanvas(novo) {
+  for (const k of Object.keys(canvas)) delete canvas[k]
+  Object.assign(canvas, structuredClone(PADRAO), novo)
+  gravarRegras()
+  avisar()
   gravar()
 }
 
@@ -758,7 +824,10 @@ export function escolherForma(id) {
   const alvos = canvas.ligacoes.flatMap((l) => (l.de === no ? [l.para] : l.para === no ? [l.de] : []))
     .filter((x) => x.startsWith('t:')).map((x) => x.slice(2)).filter((t) => terminais.has(t))
   if (!alvos.length) throw new Error('este vídeo não está ligado a nenhum terminal')
-  const texto = `[Canvas] O usuário escolheu esta versão: "${f.texto || (f.tipo === 'video' ? 'vídeo' : 'imagem')}" (${no}, ${f.url}). Siga com ela.`
+  const nome = f.texto || (f.tipo === 'video' ? naLingua('vídeo', 'video', 'video') : naLingua('imagem', 'image', 'imagen'))
+  const texto = naLingua(`[Canvas] O usuário escolheu esta versão: "${nome}" (${no}, ${f.url}). Siga com ela.`,
+    `[Canvas] The user chose this version: "${nome}" (${no}, ${f.url}). Continue with it.`,
+    `[Canvas] El usuario eligió esta versión: "${nome}" (${no}, ${f.url}). Sigue con ella.`)
   return { resultados: alvos.map((t) => ({ terminal: t, ...mandar(t, texto, true) })) }
 }
 
@@ -847,11 +916,45 @@ function cicloGit() {
 
 // ---------- Líder ----------
 
-export function promptDoLider(objetivo) {
+export function promptDoLider(objetivo, lingua = linguaDosAgentes()) {
   const eq = `node ${EQUIPE}`
+  const alvo = String(objetivo).trim()
+  // "trabalhando" e "aguardando" ficam em português: é o que o equipe.mjs devolve
+  if (lingua === 'en') {
+    return [
+      'You are the leader of a team of agents in the agents panel. The user follows everything on a canvas and can type in any terminal.',
+      `User's goal: ${alvo}`,
+      '',
+      'How to work:',
+      '1. Read what you need from the project and split the goal into a checklist (TaskCreate), one task per area. Mark each one in progress and done right away (TaskUpdate).',
+      `2. For each area, open a worker with a clear and complete task (what to do, files, how to check): ${eq} abrir "<short title>" --prompt-arquivo <file.md> (or the text in quotes instead of --prompt-arquivo). Use --pasta <folder> for another folder and --tipo codex to use Codex. The command returns the worker id.`,
+      `3. Follow up: ${eq} esperar <id> 100 returns when it stops (repeat while it returns "trabalhando"). Then read the result with ${eq} tela <id> 80.`,
+      `4. To fix or ask for more: ${eq} mandar <id> "<message>". To see the team: ${eq} lista.`,
+      '5. If a worker is "aguardando", it is asking for permission: tell the user in one line and go on with the others.',
+      '6. Before a risky step or a user decision, create a task with [validar] at the start of the title and stop. The user\'s answer arrives as a message in this terminal, starting with [Panel notice].',
+      `7. At the end, check the work, close the workers with ${eq} fechar <id> and write a short summary of what was done and what is left.`,
+      'Do not open more than 4 workers at the same time. Write in English.',
+    ].join('\n')
+  }
+  if (lingua === 'es') {
+    return [
+      'Eres el líder de un equipo de agentes en el panel de agentes. El usuario sigue todo en un canvas y puede escribir en cualquier terminal.',
+      `Objetivo del usuario: ${alvo}`,
+      '',
+      'Cómo trabajar:',
+      '1. Lee lo necesario del proyecto y divide el objetivo en una checklist (TaskCreate), una tarea por área. Marca cada una en curso y completada en el momento (TaskUpdate).',
+      `2. Para cada área, abre un trabajador con una tarea clara y completa (qué hacer, archivos, cómo comprobar): ${eq} abrir "<título corto>" --prompt-arquivo <archivo.md> (o el texto entre comillas en lugar de --prompt-arquivo). Usa --pasta <carpeta> si es otra carpeta y --tipo codex para usar Codex. El comando devuelve el id del trabajador.`,
+      `3. Acompaña: ${eq} esperar <id> 100 devuelve cuando se detiene (repite mientras devuelva "trabalhando"). Después lee el resultado con ${eq} tela <id> 80.`,
+      `4. Para corregir o pedir más: ${eq} mandar <id> "<mensaje>". Para ver el equipo: ${eq} lista.`,
+      '5. Si un trabajador queda "aguardando", está pidiendo permiso: avisa al usuario en una línea y sigue con los demás.',
+      '6. Antes de un paso arriesgado o de una decisión del usuario, crea una tarea con [validar] al inicio del título y detente. La respuesta del usuario llega como mensaje en este terminal, empezando con [Aviso del panel].',
+      `7. Al final, revisa el trabajo, cierra los trabajadores con ${eq} fechar <id> y escribe un resumen corto de lo que se hizo y lo que falta.`,
+      'No abras más de 4 trabajadores al mismo tiempo. Escribe en español.',
+    ].join('\n')
+  }
   return [
     'Você é o líder de uma equipe de agentes no painel dos agentes. O usuário acompanha tudo num canvas e pode digitar em qualquer terminal.',
-    `Objetivo do usuário: ${String(objetivo).trim()}`,
+    `Objetivo do usuário: ${alvo}`,
     '',
     'Como trabalhar:',
     '1. Leia o necessário do projeto e separe o objetivo em checklist (TaskCreate), uma tarefa por área. Marque cada uma em andamento e concluída na hora (TaskUpdate).',
@@ -873,11 +976,20 @@ export function criarLider({ objetivo, cwd, modo }) {
 // ---------- Ciclo: status, fila de avisos e passagem de contexto ----------
 
 function pedidoDeHandoff(arquivo, limite) {
-  return [
-    `[Aviso do painel] Este chat passou de ${Math.round(limite / 1000)} mil tokens de contexto e vai continuar num chat novo.`,
+  const mil = Math.round(limite / 1000)
+  return naLingua([
+    `[Aviso do painel] Este chat passou de ${mil} mil tokens de contexto e vai continuar num chat novo.`,
     `Escreva agora em ${arquivo} um resumo para quem continuar: objetivo, o que já foi feito, decisões tomadas, arquivos mexidos, checklist com o estado de cada item e o próximo passo exato.`,
     'Não faça mais nada depois de gravar o arquivo. Responda só HANDOFF PRONTO.',
-  ].join('\n')
+  ], [
+    `[Panel notice] This chat went past ${mil}K tokens of context and will continue in a new chat.`,
+    `Now write to ${arquivo} a summary for whoever continues: goal, what has been done, decisions made, files changed, checklist with the state of each item and the exact next step.`,
+    'Do nothing else after saving the file. Reply only HANDOFF READY.',
+  ], [
+    `[Aviso del panel] Este chat pasó de ${mil} mil tokens de contexto y va a continuar en un chat nuevo.`,
+    `Escribe ahora en ${arquivo} un resumen para quien continúe: objetivo, lo que ya se hizo, decisiones tomadas, archivos modificados, checklist con el estado de cada ítem y el siguiente paso exacto.`,
+    'No hagas nada más después de guardar el archivo. Responde solo HANDOFF LISTO.',
+  ]).join('\n')
 }
 
 function passagemDeContexto(t) {
@@ -910,7 +1022,9 @@ function passagemDeContexto(t) {
   try { velho?.kill() } catch { /* já saiu */ }
   Object.assign(t, { chat: t.chat + 1, handoff: null, ultimoHandoff: agora, contexto: 0, sessao: null })
   abrirProcesso(t, {
-    prompt: `Você continua um trabalho começado em outro chat (este é o chat ${t.chat} deste terminal). Leia primeiro ${arquivo}, que tem o objetivo, o que já foi feito e o próximo passo, e siga a partir dali.`,
+    prompt: naLingua(`Você continua um trabalho começado em outro chat (este é o chat ${t.chat} deste terminal). Leia primeiro ${arquivo}, que tem o objetivo, o que já foi feito e o próximo passo, e siga a partir dali.`,
+      `You are continuing work started in another chat (this is chat ${t.chat} of this terminal). First read ${arquivo}, which has the goal, what has been done and the next step, and continue from there.`,
+      `Continúas un trabajo empezado en otro chat (este es el chat ${t.chat} de este terminal). Lee primero ${arquivo}, que tiene el objetivo, lo que ya se hizo y el siguiente paso, y sigue desde ahí.`),
   })
   avisar()
   gravar()
@@ -990,7 +1104,9 @@ export function iniciarTerminais({ porPid, aberta, continua }) {
       const claude = t.tipo === 'claude'
       abrirProcesso(t, {
         retomar: claude && temConversa(t.sessao) ? t.sessao : null,
-        prompt: claude && trabalhando ? 'O painel dos agentes reiniciou no meio do seu trabalho. Continue exatamente de onde parou.' : undefined,
+        prompt: claude && trabalhando ? naLingua('O painel dos agentes reiniciou no meio do seu trabalho. Continue exatamente de onde parou.',
+          'The agents panel restarted in the middle of your work. Continue exactly where you left off.',
+          'El panel de agentes se reinició en medio de tu trabajo. Continúa exactamente donde lo dejaste.') : undefined,
       })
     }
     if (voltar.length) { avisar(); gravar() }
@@ -1054,19 +1170,30 @@ function vigiarPresas() {
       continue
     }
     if (avisadas.has(sessao)) continue
-    const qual = /permiss/i.test(a.motivo || '') ? 'um pedido de permissão' : 'uma resposta'
-    const texto = [
-      `[Aviso do painel] A sessão "${a.nome || sessao.slice(0, 8)}" (${sessao}), que você abriu fora do canvas, está parada esperando ${qual}.`,
+    const permissao = /permiss/i.test(a.motivo || '')
+    const nome = a.nome || sessao.slice(0, 8)
+    const texto = naLingua([
+      `[Aviso do painel] A sessão "${nome}" (${sessao}), que você abriu fora do canvas, está parada esperando ${permissao ? 'um pedido de permissão' : 'uma resposta'}.`,
       'O usuário não responde a sessões abertas por agentes: quem responde é você.',
       `Traga-a para o canvas como seu trabalhador com a ferramenta trazer_sessao (sessao: "${sessao}"), depois veja o pedido com esperar_terminal ou ler_terminal e responda com mandar_terminal.`,
-    ].join('\n')
+    ], [
+      `[Panel notice] The session "${nome}" (${sessao}), which you opened outside the canvas, is stopped waiting for ${permissao ? 'a permission request' : 'an answer'}.`,
+      'The user does not answer sessions opened by agents: you do.',
+      `Bring it to the canvas as your worker with the trazer_sessao tool (sessao: "${sessao}"), then see the request with esperar_terminal or ler_terminal and answer with mandar_terminal.`,
+    ], [
+      `[Aviso del panel] La sesión "${nome}" (${sessao}), que abriste fuera del canvas, está detenida esperando ${permissao ? 'un pedido de permiso' : 'una respuesta'}.`,
+      'El usuario no responde a sesiones abiertas por agentes: quien responde eres tú.',
+      `Tráela al canvas como tu trabajador con la herramienta trazer_sessao (sessao: "${sessao}"), luego mira el pedido con esperar_terminal o ler_terminal y responde con mandar_terminal.`,
+    ]).join('\n')
     avisadas.set(sessao, texto)
     mandar(t.id, texto, true)
   }
 }
 
-/** WebSocket /api/terminais/<id>/ws?chave=... no mesmo servidor do Vite (o HMR usa outro protocolo). */
-export function ligarWebSocket(httpServer, chave) {
+let httpAtual = null
+/** WebSocket /api/terminais/<id>/ws?chave=... no mesmo servidor do Vite (o HMR usa outro protocolo). valida(chave, ip): a chave lida a cada conexão. */
+export function ligarWebSocket(httpServer, valida) {
+  httpAtual = httpServer
   const wss = new WebSocketServer({ noServer: true })
   httpServer.on('upgrade', (req, socket, head) => {
     const u = new URL(req.url || '/', 'http://painel')
@@ -1076,7 +1203,7 @@ export function ligarWebSocket(httpServer, chave) {
     let deFora = false
     try { deFora = !!origem && new URL(origem).host !== req.headers.host } catch { deFora = true }
     const t = terminais.get(m[1])
-    if (deFora || u.searchParams.get('chave') !== chave || !t) { socket.destroy(); return }
+    if (deFora || !valida(u.searchParams.get('chave'), req.socket.remoteAddress) || !t) { socket.destroy(); return }
     wss.handleUpgrade(req, socket, head, (ws) => conectar(t, ws))
   })
 }

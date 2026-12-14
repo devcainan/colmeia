@@ -6,9 +6,11 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { ajustes } from './ajustes.mjs'
 
 const DIR = path.dirname(fileURLToPath(import.meta.url))
-const PORTA = process.env.PAINEL_PORTA || 5190
+// a porta vem do terminal da Colmeia; sem ela, a das Configurações
+const PORTA = process.env.PAINEL_PORTA || ajustes().acesso.porta
 const CHAVE = process.env.PAINEL_CHAVE || fs.readFileSync(path.join(DIR, '..', '.chave'), 'utf8').trim()
 const EU = process.env.PAINEL_TERMINAL || null
 

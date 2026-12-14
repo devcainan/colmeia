@@ -2,11 +2,10 @@ import { motion } from 'motion/react'
 import { Card } from '@/components/ui/card'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
-import { fmtInteiro, fmtReais, fmtTokens } from '@/lib/formato'
+import { fmtInteiro, fmtPlano, fmtReais, fmtTokens, nomeLimite } from '@/lib/formato'
+import { local, t } from '@/lib/idioma'
 import type { Retrato } from '@/lib/tipos'
 import { Numero, TagPlano } from './comum'
-
-const fmtBRL = (v: number) => `R$ ${v.toLocaleString('pt-BR', { minimumFractionDigits: v < 100 ? 2 : 0, maximumFractionDigits: v < 100 ? 2 : 0 })}`
 
 interface Item {
   rotulo: string
@@ -18,7 +17,7 @@ interface Item {
   dica?: React.ReactNode
 }
 
-const hora = (t: number | null) => (t ? new Date(t).toLocaleString('pt-BR', { weekday: new Date(t).toDateString() === new Date().toDateString() ? undefined : 'short', hour: '2-digit', minute: '2-digit' }) : '')
+const hora = (quando: number | null) => (quando ? new Date(quando).toLocaleString(local(), { weekday: new Date(quando).toDateString() === new Date().toDateString() ? undefined : 'short', hour: '2-digit', minute: '2-digit' }) : '')
 
 /** Os mesmos números do /usage do Claude Code: sessão de 5 h e semana. */
 function planoClaude(dados: Retrato): Item {
@@ -26,12 +25,13 @@ function planoClaude(dados: Retrato): Item {
   const sessao = p?.limites.find((l) => l.nome.startsWith('Sessão'))
   const semana = p?.limites.find((l) => l.nome === 'Semana, todos os modelos')
   return {
-    rotulo: 'Plano do Claude', tag: p?.tipo, valor: sessao?.pct ?? 0, formatar: (n) => (p?.limites.length ? `${Math.round(n)}%` : '-'),
-    detalhe: !p ? 'lendo o /usage…' : p.erro && !p.limites.length ? p.erro : `sessão${sessao?.renova ? ` até ${hora(sessao.renova)}` : ''}${semana ? ` · semana ${semana.pct}%` : ''}`,
+    rotulo: t('Plano do Claude'), tag: p?.tipo, valor: sessao?.pct ?? 0, formatar: (n) => (p?.limites.length ? `${Math.round(n)}%` : '-'),
+    detalhe: !p ? t('lendo o /usage…') : p.erro && !p.limites.length ? p.erro
+      : `${sessao?.renova ? t('sessão até {hora}', { hora: hora(sessao.renova) }) : t('sessão')}${semana ? ` · ${t('semana {pct}%', { pct: semana.pct })}` : ''}`,
     dica: p?.limites.length ? (
       <>
-        Os mesmos limites do /usage do Claude Code, lidos a cada 3 minutos.
-        {p.limites.map((l) => <span key={l.nome} className="block">{l.nome}: {l.pct}%{l.renova ? `, renova ${hora(l.renova)}` : ''}</span>)}
+        {t('Os mesmos limites do /usage do Claude Code, lidos a cada {n} min.', { n: dados.ajustes?.custo.intervalo ?? 3 })}
+        {p.limites.map((l) => <span key={l.nome} className="block">{nomeLimite(l.nome)}: {l.pct}%{l.renova ? `, ${t('renova {data}', { data: hora(l.renova) })}` : ''}</span>)}
       </>
     ) : undefined,
   }
@@ -46,17 +46,17 @@ export function Kpis({ dados }: { dados: Retrato }) {
   const rende = plano && usoReais ? Math.round(usoReais / ((plano * dados.dias) / 30)) : 0
 
   const itens: Item[] = [
-    { rotulo: 'Sessões abertas', valor: r.abertas, formatar: fmtInteiro, detalhe: `${r.sessoesPeriodo} em ${dados.dias} dias` },
-    { rotulo: 'Trabalhando agora', valor: r.trabalhando, formatar: fmtInteiro, detalhe: r.subagentesAtivos ? `${r.subagentesAtivos} subagente(s)` : 'com subagentes', vivo: r.trabalhando > 0 },
-    { rotulo: 'Uso hoje', valor: r.custoHoje, formatar: fmtReais, detalhe: `${fmtTokens(r.tokensHoje)} tokens` },
-    { rotulo: `Uso em ${dados.dias} dias`, valor: r.custoTotal, formatar: fmtReais, detalhe: rende ? `plano rende ${rende}×` : `${fmtTokens(r.tokensTotal)} tokens` },
+    { rotulo: t('Sessões abertas'), valor: r.abertas, formatar: fmtInteiro, detalhe: t('{n} em {dias} dias', { n: r.sessoesPeriodo, dias: dados.dias }) },
+    { rotulo: t('Trabalhando agora'), valor: r.trabalhando, formatar: fmtInteiro, detalhe: r.subagentesAtivos ? t('{n} subagente(s)', { n: r.subagentesAtivos }) : t('com subagentes'), vivo: r.trabalhando > 0 },
+    { rotulo: t('Uso hoje'), valor: r.custoHoje, formatar: fmtReais, detalhe: t('{n} tokens', { n: fmtTokens(r.tokensHoje) }) },
+    { rotulo: t('Uso em {dias} dias', { dias: dados.dias }), valor: r.custoTotal, formatar: fmtReais, detalhe: rende ? t('plano rende {n}×', { n: rende }) : t('{n} tokens', { n: fmtTokens(r.tokensTotal) }) },
     {
-      rotulo: 'Custo real', valor: plano, formatar: fmtBRL,
-      detalhe: `${fmtBRL(plano / 30)} por dia${lim ? ` · Codex ${fmtInteiro(lim.usado)}% do limite` : ''}`,
+      rotulo: t('Custo real'), valor: plano, formatar: fmtPlano,
+      detalhe: `${t('{valor} por dia', { valor: fmtPlano(plano / 30) })}${lim ? ` · ${t('Codex {pct}% do limite', { pct: fmtInteiro(lim.usado) })}` : ''}`,
       dica: (
         <>
-          Custo real é o plano pago por mês. &quot;Uso&quot; é o consumo da IA convertido pelo preço público da API, para comparar sessões, modelos e dias.
-          {dados.cotacao && <><br />Dólar R$ {dados.cotacao.valor.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} ({dados.cotacao.fonte}).</>}
+          {t('Custo real é o plano pago por mês. "Uso" é o consumo da IA convertido pelo preço público da API, para comparar sessões, modelos e dias.')}
+          {dados.cotacao && <><br />{t('Dólar R$ {valor} ({fonte}).', { valor: dados.cotacao.valor.toLocaleString(local(), { minimumFractionDigits: 2 }), fonte: dados.cotacao.fonte })}</>}
         </>
       ),
     },

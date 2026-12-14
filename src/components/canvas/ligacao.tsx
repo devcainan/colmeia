@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getBezierPath, useConnection, type ConnectionLineComponentProps } from '@xyflow/react'
 import { Link2 } from 'lucide-react'
+import { t } from '@/lib/idioma'
 
 const ENCAIXE = 'var(--ok)'
 
@@ -17,7 +18,7 @@ export function LinhaDeLigacao({ fromX, fromY, toX, toY, fromPosition, toPositio
           <circle r={18} fill="none" stroke={ENCAIXE} strokeWidth={2} className="encaixe-pulso" />
           <circle r={11} fill={`color-mix(in oklch, ${ENCAIXE} 25%, transparent)`} stroke={ENCAIXE} strokeWidth={2} />
           <circle r={4} fill={ENCAIXE} />
-          <text x={24} y={4} fontSize={12} fontWeight={600} fill={ENCAIXE}>soltar para ligar</text>
+          <text x={24} y={4} fontSize={12} fontWeight={600} fill={ENCAIXE}>{t('soltar para ligar')}</text>
         </g>
       ) : (
         <circle cx={toX} cy={toY} r={4} fill={cor} />
@@ -47,7 +48,7 @@ export function Encaixe({ ativo }: { ativo: boolean }) {
     <>
       <span className="pointer-events-none absolute -inset-1.5 z-10 rounded-2xl border-2 encaixe-borda" style={{ borderColor: ENCAIXE }} />
       <span className="pointer-events-none absolute -top-3.5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-background shadow-lg" style={{ background: ENCAIXE }}>
-        <Link2 className="size-3" />soltar para ligar
+        <Link2 className="size-3" />{t('soltar para ligar')}
       </span>
     </>
   )

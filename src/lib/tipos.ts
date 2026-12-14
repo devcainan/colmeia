@@ -106,9 +106,18 @@ export interface Retrato {
     custoTotal: number
     semPreco: number
   }
-  cotacao: { valor: number; em: number; fonte: string } | null
+  /** reais por dólar (e por euro, para mostrar em euro) */
+  cotacao: { valor: number; euro?: number | null; em: number; fonte: string } | null
   precosFonte: string | null
-  plano: { valorMensalReais: number; descricao?: string } | null
+  /** custo real por mês, em reais: Claude + Codex (Configurações > Plano e custo ou, vazio, o precos.json) */
+  plano: { valorMensalReais: number; descricao?: string; claude?: number; codex?: number; padrao?: { claude: number; codex: number } } | null
+  /** Configurações > Dados e período: PAINEL_DIAS, pastas achadas, projetos lidos e as sessões escondidas */
+  leitura?: {
+    diasFixo: number | null
+    pastas: Record<Agente, boolean>
+    projetos: string[]
+    escondidas: { id: string; titulo: string | null; agente: Agente | null; projeto: string | null; ultima: number | null }[]
+  }
   limitesCodex: { usado: number; janelaMin: number; renovaEm: number | null; plano: string | null; em: number } | null
   porAgente: Record<Agente, { tokens: number; custo: number }>
   sessoes: Sessao[]
@@ -121,6 +130,20 @@ export interface Retrato {
   planoClaude?: PlanoClaude | null
   /** O GitHub tem commits que esta Colmeia não tem. */
   atualizacao?: { atras: number; titulo: string } | null
+  /** Ajustes que valem para todo aparelho (servidor/ajustes.mjs). */
+  ajustes?: Ajustes
+}
+
+/** Espelho do PADRAO de servidor/ajustes.mjs: mudou lá, muda aqui. */
+export interface Ajustes {
+  nome: { nome: string; cor: string }
+  agentes: { padrao: 'claude' | 'codex'; modeloClaude: 'padrao' | 'opus' | 'sonnet' | 'haiku'; modeloCodex: string; permissoes: 'default' | 'acceptEdits'; pasta: string; caminhos: { claude: string; codex: string; plink: string } }
+  audio: { modelo: 'rapido' | 'equilibrado' | 'preciso'; idioma: 'auto' | 'pt' | 'en' | 'es' }
+  acesso: { quem: 'rede' | 'pc'; chaveLocal: boolean; porta: number }
+  dados: { dias: 7 | 14 | 30 | 60 | 90; claude: boolean; codex: boolean; projetos: string[]; sessoes: string[] }
+  custo: { claude: number | null; codex: number | null; moeda: 'BRL' | 'USD' | 'EUR'; cotacao: 'auto' | 'fixa'; dolar: number; lerUso: boolean; intervalo: 1 | 3 | 10 }
+  backup: { auto: 'nunca' | 'dia' | 'semana'; guardar: number; imagens: boolean }
+  idioma: { tela: 'pt' | 'en' | 'es'; agentes: 'igual' | 'pt' | 'en' | 'es' }
 }
 
 /** Os mesmos limites do /usage do Claude Code. */

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { Info, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { t } from '@/lib/idioma'
 
 /** perigo: false para o que não apaga nem para nada (o vermelho fica só para o que destrói). */
 export type Pergunta = { titulo: string; linhas: string[]; botao: string; perigo?: boolean; responder: (sim: boolean) => void }
@@ -36,7 +37,7 @@ export function Confirmar({ pergunta }: { pergunta: Pergunta }) {
           </div>
         </div>
         <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => pergunta.responder(false)}>Cancelar</Button>
+          <Button variant="outline" size="sm" onClick={() => pergunta.responder(false)}>{t('Cancelar')}</Button>
           <Button ref={botao} variant={perigo ? 'destructive' : 'default'} size="sm" onClick={() => pergunta.responder(true)}>{pergunta.botao}</Button>
         </div>
       </div>

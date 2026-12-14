@@ -18,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { api, enviar, useTique } from '@/lib/dados'
 import { AGENTES, statusDaTarefa } from '@/lib/formato'
+import { tempoAnimado } from '@/lib/useAparencia'
 import type { Bloco, EstadoCanvas, Forma, Ligacao, Posicao, Sessao, Terminal, TipoForma, TipoTerminal, TipoWidget, Widget } from '@/lib/tipos'
 import {
   desfazer, juntar, ligarHistorico, passoBlocoApagado, passoBlocoCriado, passoFormaApagada, passoFormaCriada,
@@ -34,6 +35,10 @@ import { LogoClaude, LogoCodex, type Icone } from './logos'
 import { Acoes, FONTES, caminhoDoTraco, tiposDeNo, type AcoesCanvas, type DadosBloco, type DadosForma, type DadosSessao, type DadosSub, type DadosTerminal } from './nos'
 import { COR, LEGENDA, ROTULO_TIPO, ST, corDoTerminal, iconeDoTerminal, nomeDoTerminal } from './cores'
 import { COR_WIDGET, ICONE_WIDGET, NOME_WIDGET, NoWidget, TAM_WIDGET, type DadosNoWidget, type ItemValidacao } from './widgets'
+import { GRADE, usePrefCanvas } from '@/components/config/CanvasAba'
+import { gravarPreferencia, lerPreferencia, usePreferencia } from '@/lib/ajustes'
+import { PREF_ATALHOS, mapaDeAtalhos, qualAtalho, teclaDe, type Salvos } from '@/lib/atalhos'
+import { t } from '@/lib/idioma'
 
 const TIPOS_DE_NO = { ...tiposDeNo, widget: NoWidget }
 
@@ -47,15 +52,16 @@ const TAM: Record<string, { w: number; h: number }> = {
 // ---------- ferramentas do quadro (como no Figma) ----------
 
 type Ferramenta = 'mover' | 'frame' | 'retangulo' | 'texto' | 'lapis'
-const FERRAMENTAS: { id: Ferramenta; rotulo: string; tecla: string; Icone: LucideIcon }[] = [
-  { id: 'mover', rotulo: 'Mover', tecla: 'V', Icone: MousePointer2 },
-  { id: 'frame', rotulo: 'Frame', tecla: 'F', Icone: IconeFrame },
-  { id: 'retangulo', rotulo: 'Retângulo', tecla: 'R', Icone: Square },
-  { id: 'texto', rotulo: 'Texto', tecla: 'T', Icone: Type },
-  { id: 'lapis', rotulo: 'Lápis', tecla: 'P', Icone: Pencil },
+// a tecla de cada uma vem do mapa de atalhos (o id da ferramenta é o id do atalho)
+const FERRAMENTAS: { id: Ferramenta; rotulo: string; Icone: LucideIcon }[] = [
+  { id: 'mover', get rotulo() { return t('Mover') }, Icone: MousePointer2 },
+  { id: 'frame', get rotulo() { return t('Frame') }, Icone: IconeFrame },
+  { id: 'retangulo', get rotulo() { return t('Retângulo') }, Icone: Square },
+  { id: 'texto', get rotulo() { return t('Texto') }, Icone: Type },
+  { id: 'lapis', get rotulo() { return t('Lápis') }, Icone: Pencil },
 ]
 const CORES = ['#a1a1aa', '#f87171', '#fb923c', '#facc15', '#4ade80', '#2dd4bf', '#38bdf8', '#818cf8', '#e879f9', '#f5f5f5', '#18181b']
-const NOMES_COR = ['Cinza', 'Vermelho', 'Laranja', 'Amarelo', 'Verde', 'Turquesa', 'Azul', 'Anil', 'Rosa', 'Branco', 'Preto']
+const nomesCor = () => [t('Cinza'), t('Vermelho'), t('Laranja'), t('Amarelo'), t('Verde'), t('Turquesa'), t('Azul'), t('Anil'), t('Rosa'), t('Branco'), t('Preto')]
 
 /** Terminais de agente (Claude e Codex) na ordem do canvas: da esquerda para a direita, de cima para baixo. */
 const agentesDoCanvas = (nos: Node[]) => nos
@@ -63,18 +69,19 @@ const agentesDoCanvas = (nos: Node[]) => nos
   .sort((a, b) => a.position.x - b.position.x || a.position.y - b.position.y)
 
 /** No dock: lista os agentes do canvas; clicar leva a visão até o frame dele, sem rolar o canvas. */
-function IrAteAgente({ nos, aoIr }: { nos: Node[]; aoIr: (id: string) => void }) {
+function IrAteAgente({ nos, aoIr, teclas }: { nos: Node[]; aoIr: (id: string) => void; teclas: Salvos }) {
   const [aberto, setAberto] = useState(false)
   const agentes = agentesDoCanvas(nos)
   return (
     <Popover open={aberto} onOpenChange={setAberto}>
       <PopoverTrigger asChild>
-        <Button size="icon" variant="ghost" className="size-8 rounded-lg" title="Ir até um agente · Tab: próximo · Shift+Tab: anterior · segurando Tab, as setas andam só entre os que estão trabalhando" disabled={!agentes.length}>
+        <Button size="icon" variant="ghost" className="size-8 rounded-lg" disabled={!agentes.length}
+          title={t('Ir até um agente · {proximo}: próximo · {anterior}: anterior · segurando {proximo}, as setas andam só entre os que estão trabalhando', { proximo: teclas.proximo, anterior: teclas.anterior })}>
           <LocateFixed className="size-4" />
         </Button>
       </PopoverTrigger>
       <PopoverContent side="top" sideOffset={14} className="flex max-h-80 w-72 flex-col gap-0.5 overflow-x-hidden overflow-y-auto p-1">
-        <p className="px-2 pt-1 pb-1.5 text-[11px] text-muted-foreground">Ir até o agente</p>
+        <p className="px-2 pt-1 pb-1.5 text-[11px] text-muted-foreground">{t('Ir até o agente')}</p>
         {agentes.map((n) => {
           const { t, sessao } = n.data as DadosTerminal
           const Icone = iconeDoTerminal(t)
@@ -91,13 +98,15 @@ function IrAteAgente({ nos, aoIr }: { nos: Node[]; aoIr: (id: string) => void })
     </Popover>
   )
 }
-const TAMANHOS_TEXTO: [string, number][] = [['Pequeno', 14], ['Médio', 18], ['Grande', 32], ['Título', 56]]
+const tamanhosTexto = (): [string, number][] => [[t('Pequeno'), 14], [t('Médio'), 18], [t('Grande'), 32], [t('Título'), 56]]
 
 /** Foco num campo, no terminal ou num texto em edição: as teclas e o colar são dele, não do quadro. */
 const digitando = () => {
   const el = document.activeElement as HTMLElement | null
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable || !!el.closest('.xterm, .nokey'))
 }
+/** As teclas de agora (Configurações > Atalhos), lidas na hora da tecla. */
+const atalhos = () => mapaDeAtalhos(lerPreferencia<Salvos>(PREF_ATALHOS, {}))
 
 async function subirImagem(arq: Blob) {
   const r = await fetch(api('/api/formas/imagem'), { method: 'POST', headers: { 'Content-Type': arq.type }, body: arq })
@@ -160,15 +169,16 @@ function CampoPasta({ valor, aoMudar, pastas }: { valor: string; aoMudar: (v: st
   )
 }
 
-function FormTerminal({ pastas, pastaPadrao, aoCriar }: { pastas: string[]; pastaPadrao: string; aoCriar: (n: NovoTerminal) => Promise<void> }) {
+// tipo e permissões já vêm das Configurações > Agentes (o que abre no clique direto em Abrir)
+function FormTerminal({ pastas, pastaPadrao, tipoPadrao, modoPadrao, aoCriar }: { pastas: string[]; pastaPadrao: string; tipoPadrao: TipoTerminal; modoPadrao: string; aoCriar: (n: NovoTerminal) => Promise<void> }) {
   const [aberto, setAberto] = useState(false)
-  const [tipo, setTipo] = useState<TipoTerminal>('claude')
+  const [tipo, setTipo] = useState<TipoTerminal>(tipoPadrao)
   const [cwd, setCwd] = useState(pastaPadrao)
   const [titulo, setTitulo] = useState('')
   const [prompt, setPrompt] = useState('')
-  const [modo, setModo] = useState('default')
+  const [modo, setModo] = useState(modoPadrao)
   const [erro, setErro] = useState<string | null>(null)
-  useEffect(() => { if (aberto) setCwd(pastaPadrao) }, [aberto, pastaPadrao])
+  useEffect(() => { if (aberto) { setCwd(pastaPadrao); setTipo(tipoPadrao); setModo(modoPadrao) } }, [aberto, pastaPadrao, tipoPadrao, modoPadrao])
   const abrir = async () => {
     setErro(null)
     try { await aoCriar({ tipo, cwd, titulo, prompt: prompt.trim() || undefined, modo }); setAberto(false); setTitulo(''); setPrompt('') }
@@ -179,28 +189,28 @@ function FormTerminal({ pastas, pastaPadrao, aoCriar }: { pastas: string[]; past
       <PopoverTrigger asChild><Button size="sm" className="h-8 gap-1.5 rounded-lg"><Plus className="size-3.5" />Terminal</Button></PopoverTrigger>
       <PopoverContent side="top" sideOffset={14} className="grid w-80 gap-3">
         <div className="grid grid-cols-2 gap-2">
-          <div className="grid gap-1"><Label className="text-xs">Tipo</Label>
+          <div className="grid gap-1"><Label className="text-xs">{t('Tipo')}</Label>
             <Select value={tipo} onValueChange={(v) => setTipo(v as TipoTerminal)}>
               <SelectTrigger size="sm" className="h-8 w-full"><SelectValue /></SelectTrigger>
               <SelectContent>{(Object.keys(ROTULO_TIPO) as TipoTerminal[]).filter((k) => k !== 'putty').map((k) => <SelectItem key={k} value={k}>{ROTULO_TIPO[k]}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           {tipo === 'claude' && (
-            <div className="grid gap-1"><Label className="text-xs">Permissões</Label>
+            <div className="grid gap-1"><Label className="text-xs">{t('Permissões')}</Label>
               <Select value={modo} onValueChange={setModo}>
                 <SelectTrigger size="sm" className="h-8 w-full"><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="default">Padrão</SelectItem><SelectItem value="acceptEdits">Aceitar edições</SelectItem></SelectContent>
+                <SelectContent><SelectItem value="default">{t('Padrão')}</SelectItem><SelectItem value="acceptEdits">{t('Aceitar edições')}</SelectItem></SelectContent>
               </Select>
             </div>
           )}
         </div>
-        <div className="grid gap-1"><Label className="text-xs">Pasta</Label><CampoPasta valor={cwd} aoMudar={setCwd} pastas={pastas} /></div>
-        <div className="grid gap-1"><Label className="text-xs">Nome</Label><Input value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="opcional" className="h-8 text-xs" /></div>
+        <div className="grid gap-1"><Label className="text-xs">{t('Pasta')}</Label><CampoPasta valor={cwd} aoMudar={setCwd} pastas={pastas} /></div>
+        <div className="grid gap-1"><Label className="text-xs">{t('Nome')}</Label><Input value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder={t('opcional')} className="h-8 text-xs" /></div>
         {(tipo === 'claude' || tipo === 'codex') && (
-          <div className="grid gap-1"><Label className="text-xs">Tarefa inicial</Label><Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="opcional: já começa com este pedido" className="min-h-16 text-xs" /></div>
+          <div className="grid gap-1"><Label className="text-xs">{t('Tarefa inicial')}</Label><Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={t('opcional: já começa com este pedido')} className="min-h-16 text-xs" /></div>
         )}
         {erro && <p className="text-xs text-destructive">{erro}</p>}
-        <Button size="sm" onClick={() => void abrir()} className="gap-1.5"><Play className="size-3.5" />Abrir</Button>
+        <Button size="sm" onClick={() => void abrir()} className="gap-1.5"><Play className="size-3.5" />{t('Abrir')}</Button>
       </PopoverContent>
     </Popover>
   )
@@ -218,16 +228,16 @@ function FormLider({ pastas, pastaPadrao, aberto, setAberto }: { pastas: string[
   }
   return (
     <Popover open={aberto} onOpenChange={setAberto}>
-      <PopoverTrigger asChild><Button size="sm" variant="ghost" className="h-8 gap-1.5 rounded-lg text-xs"><Crown className="size-3.5" style={{ color: COR.lider }} />Líder</Button></PopoverTrigger>
+      <PopoverTrigger asChild><Button size="sm" variant="ghost" className="h-8 gap-1.5 rounded-lg text-xs"><Crown className="size-3.5" style={{ color: COR.lider }} />{t('Líder')}</Button></PopoverTrigger>
       <PopoverContent side="top" sideOffset={14} className="grid w-96 gap-3">
         <div className="grid gap-1">
-          <p className="text-sm font-medium">Orquestrar uma demanda</p>
-          <p className="text-xs text-muted-foreground">O líder abre como terminal aqui no canvas, separa a demanda em checklist, abre um trabalhador por área (ligados a ele), acompanha e junta no fim. Itens com [validar] esperam sua resposta.</p>
+          <p className="text-sm font-medium">{t('Orquestrar uma demanda')}</p>
+          <p className="text-xs text-muted-foreground">{t('O líder abre como terminal aqui no canvas, separa a demanda em checklist, abre um trabalhador por área (ligados a ele), acompanha e junta no fim. Itens com [validar] esperam sua resposta.')}</p>
         </div>
-        <div className="grid gap-1"><Label className="text-xs">Objetivo</Label><Textarea value={objetivo} onChange={(e) => setObjetivo(e.target.value)} placeholder="Ex.: revisar e corrigir os testes que falham no backend" className="min-h-20 text-xs" /></div>
-        <div className="grid gap-1"><Label className="text-xs">Pasta do projeto</Label><CampoPasta valor={cwd} aoMudar={setCwd} pastas={pastas} /></div>
+        <div className="grid gap-1"><Label className="text-xs">{t('Objetivo')}</Label><Textarea value={objetivo} onChange={(e) => setObjetivo(e.target.value)} placeholder={t('Ex.: revisar e corrigir os testes que falham no backend')} className="min-h-20 text-xs" /></div>
+        <div className="grid gap-1"><Label className="text-xs">{t('Pasta do projeto')}</Label><CampoPasta valor={cwd} aoMudar={setCwd} pastas={pastas} /></div>
         {erro && <p className="text-xs text-destructive">{erro}</p>}
-        <Button size="sm" disabled={!objetivo.trim()} onClick={() => void criar()} className="gap-1.5"><Crown className="size-3.5" />Começar</Button>
+        <Button size="sm" disabled={!objetivo.trim()} onClick={() => void criar()} className="gap-1.5"><Crown className="size-3.5" />{t('Começar')}</Button>
       </PopoverContent>
     </Popover>
   )
@@ -245,7 +255,7 @@ const ESPESSURAS = [1, 3, 6, 12, 24]
 const OPACIDADES = [100, 75, 50, 25]
 const TAMANHOS = [12, 14, 18, 24, 32, 48, 56, 72, 96]
 const ILHA = 'rounded-2xl border border-border/60 bg-card/95 p-1.5 shadow-xl backdrop-blur dark:border-white/15 dark:bg-[oklch(0.235_0.008_275/0.95)]'
-const ALINHAMENTOS = [['left', 'À esquerda', AlignLeft], ['center', 'No centro', AlignCenter], ['right', 'À direita', AlignRight]] as const
+const alinhamentos = () => [['left', t('À esquerda'), AlignLeft], ['center', t('No centro'), AlignCenter], ['right', t('À direita'), AlignRight]] as const
 
 /** Barra em cima da ilha: vale para o que você criar e para o que estiver selecionado ou sendo digitado. */
 function Ajustes({ pincel, texto, aoMudar }: {
@@ -255,39 +265,39 @@ function Ajustes({ pincel, texto, aoMudar }: {
     ativo && 'bg-primary text-primary-foreground hover:bg-primary/90')
   const separador = <span className="mx-1 h-5 w-px bg-border" />
   const rotulo = (r: string) => <span className="px-1.5 text-[11px] font-medium text-muted-foreground">{r}</span>
-  const t = texto?.tamanho ?? 18
-  const maior = TAMANHOS.find((x) => x > t)
-  const menor = [...TAMANHOS].reverse().find((x) => x < t)
+  const tam = texto?.tamanho ?? 18
+  const maior = TAMANHOS.find((x) => x > tam)
+  const menor = [...TAMANHOS].reverse().find((x) => x < tam)
   return (
     // sem o mousedown padrão o texto que está sendo digitado não perde o foco ao mexer aqui
     <div onMouseDown={(e) => e.preventDefault()} className={cn(ILHA, 'flex flex-wrap items-center justify-center gap-0.5')}>
       {pincel && <>
-        {rotulo('Pincel')}
+        {rotulo(t('Pincel'))}
         {ESPESSURAS.map((e) => (
-          <button key={e} type="button" title={`Espessura ${e}`} aria-pressed={pincel.espessura === e} className={botao(pincel.espessura === e)} onClick={() => aoMudar({ espessura: e })}>
+          <button key={e} type="button" title={t('Espessura {n}', { n: e })} aria-pressed={pincel.espessura === e} className={botao(pincel.espessura === e)} onClick={() => aoMudar({ espessura: e })}>
             <span className="rounded-full bg-current" style={{ width: Math.min(e, 14) + 2, height: Math.min(e, 14) + 2 }} />
           </button>
         ))}
         {separador}
         {OPACIDADES.map((o) => (
-          <button key={o} type="button" title={`Opacidade ${o}%`} aria-pressed={pincel.opacidade === o} className={botao(pincel.opacidade === o)} onClick={() => aoMudar({ opacidade: o })}>{o}%</button>
+          <button key={o} type="button" title={t('Opacidade {n}%', { n: o })} aria-pressed={pincel.opacidade === o} className={botao(pincel.opacidade === o)} onClick={() => aoMudar({ opacidade: o })}>{o}%</button>
         ))}
       </>}
       {pincel && texto && separador}
       {texto && <>
-        {rotulo('Texto')}
+        {rotulo(t('Texto'))}
         {FONTES.map((f) => (
-          <button key={f.id} type="button" title={`Fonte ${f.nome}`} aria-pressed={texto.fonte === f.id} className={botao(texto.fonte === f.id)} style={{ fontFamily: f.css }} onClick={() => aoMudar({ fonte: f.id })}>{f.nome}</button>
+          <button key={f.id} type="button" title={t('Fonte {nome}', { nome: f.nome })} aria-pressed={texto.fonte === f.id} className={botao(texto.fonte === f.id)} style={{ fontFamily: f.css }} onClick={() => aoMudar({ fonte: f.id })}>{f.nome}</button>
         ))}
         {separador}
-        <button type="button" title="Diminuir a letra" aria-label="Diminuir a letra" disabled={!menor} className={botao(false)} onClick={() => menor && aoMudar({ tamanho: menor })}><Minus className="size-3.5" /></button>
-        <span className="w-7 text-center text-xs tabular-nums" title="Tamanho da letra">{t}</span>
-        <button type="button" title="Aumentar a letra" aria-label="Aumentar a letra" disabled={!maior} className={botao(false)} onClick={() => maior && aoMudar({ tamanho: maior })}><Plus className="size-3.5" /></button>
+        <button type="button" title={t('Diminuir a letra')} aria-label={t('Diminuir a letra')} disabled={!menor} className={botao(false)} onClick={() => menor && aoMudar({ tamanho: menor })}><Minus className="size-3.5" /></button>
+        <span className="w-7 text-center text-xs tabular-nums" title={t('Tamanho da letra')}>{tam}</span>
+        <button type="button" title={t('Aumentar a letra')} aria-label={t('Aumentar a letra')} disabled={!maior} className={botao(false)} onClick={() => maior && aoMudar({ tamanho: maior })}><Plus className="size-3.5" /></button>
         {separador}
-        <button type="button" title="Negrito" aria-label="Negrito" aria-pressed={texto.negrito} className={botao(texto.negrito)} onClick={() => aoMudar({ negrito: !texto.negrito })}><Bold className="size-3.5" /></button>
-        <button type="button" title="Itálico" aria-label="Itálico" aria-pressed={texto.italico} className={botao(texto.italico)} onClick={() => aoMudar({ italico: !texto.italico })}><Italic className="size-3.5" /></button>
+        <button type="button" title={t('Negrito')} aria-label={t('Negrito')} aria-pressed={texto.negrito} className={botao(texto.negrito)} onClick={() => aoMudar({ negrito: !texto.negrito })}><Bold className="size-3.5" /></button>
+        <button type="button" title={t('Itálico')} aria-label={t('Itálico')} aria-pressed={texto.italico} className={botao(texto.italico)} onClick={() => aoMudar({ italico: !texto.italico })}><Italic className="size-3.5" /></button>
         {separador}
-        {ALINHAMENTOS.map(([a, r, Icone]) => (
+        {alinhamentos().map(([a, r, Icone]) => (
           <button key={a} type="button" title={r} aria-label={r} aria-pressed={texto.alinhar === a} className={botao(texto.alinhar === a)} onClick={() => aoMudar({ alinhar: a })}><Icone className="size-3.5" /></button>
         ))}
       </>}
@@ -304,6 +314,7 @@ function Desenhar({ ferramenta, cor, espessura, opacidade, aoCriar }: {
   const ref = useRef<HTMLDivElement>(null)
   const [tela, setTela] = useState<{ a: { x: number; y: number }; b: { x: number; y: number }; traco: [number, number][] } | null>(null)
   const traco = useRef<[number, number][]>([]) // pontos do lápis no quadro
+  const [{ roda: modoRoda }] = usePrefCanvas()
 
   useEffect(() => {
     const el = ref.current
@@ -311,7 +322,7 @@ function Desenhar({ ferramenta, cor, espessura, opacidade, aoCriar }: {
     const roda = (e: WheelEvent) => {
       e.preventDefault()
       const v = getViewport()
-      if (e.ctrlKey || e.metaKey) {
+      if (e.ctrlKey || e.metaKey || modoRoda === 'zoom') {
         const r = el.getBoundingClientRect()
         const zoom = Math.min(2, Math.max(0.08, v.zoom * Math.exp(-e.deltaY * 0.002)))
         const px = e.clientX - r.left
@@ -321,7 +332,7 @@ function Desenhar({ ferramenta, cor, espessura, opacidade, aoCriar }: {
     }
     el.addEventListener('wheel', roda, { passive: false })
     return () => el.removeEventListener('wheel', roda)
-  }, [getViewport, setViewport])
+  }, [getViewport, setViewport, modoRoda])
 
   const local = (e: EventoPonteiro) => { const r = ref.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
   const noQuadro = (e: EventoPonteiro) => screenToFlowPosition({ x: e.clientX, y: e.clientY })
@@ -412,9 +423,9 @@ function Desenhar({ ferramenta, cor, espessura, opacidade, aoCriar }: {
 
 // ---------- canvas ----------
 
-type Props = { canvas: EstadoCanvas; sessoes: Sessao[]; visiveis: Sessao[]; tema: string; aoAbrir: (id: string) => void; foco?: string | null; aoFocar?: () => void }
+type Props = { canvas: EstadoCanvas; sessoes: Sessao[]; visiveis: Sessao[]; tema: string; aoAbrir: (id: string) => void; foco?: string | null; aoFocar?: () => void; ajustesAgentes?: import('@/lib/tipos').Ajustes['agentes'] }
 
-function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Props) {
+function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar, ajustesAgentes }: Props) {
   const [nos, setNos] = useState<Node[]>([])
   const [mostrarFora, setMostrarFora] = useState(() => lerLocal('canvas-fora', '1') !== '0')
   const [ampliado, setAmpliado] = useState<string | null>(null)
@@ -422,27 +433,27 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
   const [menu, setMenu] = useState<Menu | null>(null)
   // "tem certeza?" do Delete: o onBeforeDelete espera a resposta por esta promessa
   const [pergunta, setPergunta] = useState<Pergunta | null>(null)
-  const reiniciar = async (t: Terminal) => {
+  const reiniciar = async (term: Terminal) => {
     const linhas = [
-      t.tipo === 'claude' ? (t.sessao ? 'O Claude volta na mesma conversa, já com as regras atuais das Configurações.' : 'O Claude abre de novo (ainda não tinha conversa).')
-        : t.tipo === 'codex' ? 'O Codex começa uma conversa nova: o canvas não guarda a conversa do Codex.'
-          : t.tipo === 'putty' ? 'O PuTTY conecta de novo (pede a senha, se ainda não entra sem senha).' : 'O terminal abre limpo.',
-      ...((t.tipo === 'claude' || t.tipo === 'codex') && t.status === 'trabalhando' ? ['Ele está trabalhando agora: o que estiver em andamento para.'] : []),
+      term.tipo === 'claude' ? (term.sessao ? t('O Claude volta na mesma conversa, já com as regras atuais das Configurações.') : t('O Claude abre de novo (ainda não tinha conversa).'))
+        : term.tipo === 'codex' ? t('O Codex começa uma conversa nova: o canvas não guarda a conversa do Codex.')
+          : term.tipo === 'putty' ? t('O PuTTY conecta de novo (pede a senha, se ainda não entra sem senha).') : t('O terminal abre limpo.'),
+      ...((term.tipo === 'claude' || term.tipo === 'codex') && term.status === 'trabalhando' ? [t('Ele está trabalhando agora: o que estiver em andamento para.')] : []),
     ]
-    if (await perguntar({ titulo: 'Reiniciar a sessão?', linhas, botao: 'Reiniciar', perigo: false })) void enviar('POST', `/api/terminais/${t.id}/reiniciar`).catch(() => {})
+    if (await perguntar({ titulo: t('Reiniciar a sessão?'), linhas, botao: t('Reiniciar'), perigo: false })) void enviar('POST', `/api/terminais/${term.id}/reiniciar`).catch(() => {})
   }
-  const semSenha = async (t: Terminal) => {
-    const sim = await perguntar({ titulo: 'Entrar sem senha daqui em diante?', botao: 'Instalar a chave', perigo: false, linhas: [
-      'Entre com a senha antes. A Colmeia cria uma chave SSH deste PC e, por esta sessão, a coloca no servidor (em ~/.ssh/authorized_keys).',
-      'Daí em diante este PuTTY entra sozinho: ao abrir, ao abrir de novo e quando a Colmeia reinicia. Nenhuma senha fica guardada.',
-      'Para cortar o acesso, apague no servidor a linha que termina em colmeia@ e o nome deste PC.',
+  const semSenha = async (term: Terminal) => {
+    const sim = await perguntar({ titulo: t('Entrar sem senha daqui em diante?'), botao: t('Instalar a chave'), perigo: false, linhas: [
+      t('Entre com a senha antes. A Colmeia cria uma chave SSH deste PC e, por esta sessão, a coloca no servidor (em ~/.ssh/authorized_keys).'),
+      t('Daí em diante este PuTTY entra sozinho: ao abrir, ao abrir de novo e quando a Colmeia reinicia. Nenhuma senha fica guardada.'),
+      t('Para cortar o acesso, apague no servidor a linha que termina em colmeia@ e o nome deste PC.'),
     ] })
     if (!sim) return
-    avisar('Instalando a chave no servidor…', 60000)
+    avisar(t('Instalando a chave no servidor…'), 60000)
     try {
-      const r = await enviar<{ usuario: string }>('POST', `/api/terminais/${t.id}/semsenha`)
-      avisar(`Pronto: este PuTTY entra sozinho como ${r.usuario}`, 6000)
-    } catch (e) { avisar(`Não deu: ${(e as Error).message}`, 10000) }
+      const r = await enviar<{ usuario: string }>('POST', `/api/terminais/${term.id}/semsenha`)
+      avisar(t('Pronto: este PuTTY entra sozinho como {usuario}', { usuario: r.usuario }), 6000)
+    } catch (e) { avisar(t('Não deu: {erro}', { erro: (e as Error).message }), 10000) }
   }
   const perguntar = (p: Omit<Pergunta, 'responder'>) =>
     new Promise<boolean>((ok) => setPergunta({ ...p, responder: (sim) => { setPergunta(null); ok(sim) } }))
@@ -457,7 +468,11 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
   const [estilo, setEstilo] = useState<Estilo>(() => { try { return { ...ESTILO_PADRAO, ...JSON.parse(lerLocal('canvas-estilo', '{}')) } } catch { return ESTILO_PADRAO } })
   // formas recém-criadas: aparecem na hora, antes de o servidor mandar o canvas de volta
   const [extras, setExtras] = useState<Forma[]>([])
-  const { fitView, fitBounds, screenToFlowPosition, setCenter, getViewport, setViewport } = useReactFlow()
+  const { fitView, fitBounds, screenToFlowPosition, setCenter, getViewport, setViewport, deleteElements, getNodes, getEdges } = useReactFlow()
+  // Configurações > Canvas e > Atalhos (deste aparelho)
+  const [prefCanvas] = usePrefCanvas()
+  const [atalhosSalvos] = usePreferencia<Salvos>(PREF_ATALHOS, {})
+  const teclas = mapaDeAtalhos(atalhosSalvos)
   // Ctrl + scroll em qualquer ponto do canvas dá zoom só no canvas, até em cima de terminal e nota
   // (eles ignoram a roda para rolar o próprio conteúdo, e o navegador acabava dando zoom na página)
   const quadroRef = useRef<HTMLDivElement>(null)
@@ -509,7 +524,8 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
   }, [canvas.donos, canvas.terminais])
   const fora = useMemo(() => (mostrarFora ? visiveis.filter((s) => s.papel === 'principal' && s.status !== 'fechada' && !terminalDaSessao.has(s.id) && !donoDaSessao.has(s.id)) : []), [visiveis, terminalDaSessao, donoDaSessao, mostrarFora])
   const pastas = useMemo(() => [...new Set([...canvas.terminais.map((t) => t.cwd), ...sessoes.map((s) => s.pasta).filter((p): p is string => !!p)])], [canvas.terminais, sessoes])
-  const pastaPadrao = lerLocal('canvas-pasta', pastas[0] || '')
+  // a pasta inicial das Configurações > Agentes; vazia, a última usada neste aparelho
+  const pastaPadrao = ajustesAgentes?.pasta || lerLocal('canvas-pasta', pastas[0] || '')
   // sessões salvas no PuTTY deste PC: lidas ao abrir o canvas e a cada botão direito no fundo (vale para a próxima vez)
   const [sessoesPutty, setSessoesPutty] = useState<string[]>([])
   const lerPutty = () => void fetch(api('/api/putty')).then((r) => r.json()).then((j: { sessoes?: string[] }) => setSessoesPutty(j.sessoes || [])).catch(() => {})
@@ -642,7 +658,11 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
   }, [canvas, formas, fora, porSessao, noDaSessao, ligadosA, subs, validacoes])
 
   useEffect(() => {
-    if (primeiraVez.current && nos.length) { primeiraVez.current = false; requestAnimationFrame(() => void fitView({ maxZoom: 0.9, padding: 0.12 })) }
+    if (!primeiraVez.current || !nos.length) return
+    primeiraVez.current = false
+    // "Voltar onde parei" (Configurações > Canvas): a vista guardada quando a tela parou de andar; sem ela, mostra tudo
+    const vista = prefCanvas.abrir === 'onde' ? lerPreferencia<{ x: number; y: number; zoom: number } | null>('canvas-vista', null) : null
+    requestAnimationFrame(() => void (vista ? setViewport(vista) : fitView({ maxZoom: 0.9, padding: 0.12 })))
   }, [nos.length, fitView])
 
   // "Ver no canvas" (Ao vivo, Histórico, detalhe): centra no cartão da sessão. Vem depois do ajuste acima, que roda antes
@@ -651,7 +671,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
     const t = canvas.terminais.find((x) => x.sessao === foco)
     const alvo = [t && `t:${t.id}`, `s:${foco}`, `sub:${foco}`].find((k) => k && nos.some((n) => n.id === k))
     aoFocar?.()
-    if (alvo) requestAnimationFrame(() => void fitView({ nodes: [{ id: alvo }], padding: 0.3, maxZoom: 1, duration: 400 }))
+    if (alvo) requestAnimationFrame(() => void fitView({ nodes: [{ id: alvo }], padding: 0.3, maxZoom: 1, duration: tempoAnimado(400) }))
   }, [foco, nos, canvas.terminais, fitView, aoFocar])
 
   // centro de cada nó: a ligação sai do lado virado para o outro
@@ -682,12 +702,13 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
     return out
   }, [canvas.terminais, canvas.ligacoes, canvas.blocos, canvas.widgets, subs, noDaSessao, centros])
 
-  // Espaço com vários nós selecionados: alinha por igual (coluna se estão mais na vertical, linha se mais na horizontal; Shift inverte)
+  // Espaço (atalho "alinhar") com vários nós selecionados: alinha por igual (coluna se estão mais na vertical, linha se mais na horizontal; Shift inverte)
   const nosRef = useRef(nos)
   nosRef.current = nos
   useEffect(() => {
+    const semShift = (t: string | null) => t?.replace('Shift+', '')
     const tecla = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || e.repeat) return
+      if (e.repeat || semShift(teclaDe(e)) !== semShift(atalhos().alinhar)) return
       const el = document.activeElement as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable || el.closest('.xterm'))) return
       const sel = nosRef.current.filter((n) => n.selected)
@@ -737,14 +758,15 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
       },
       ligacoesDe: (no) => canvasRef.current.ligacoes.filter((l) => l.de === no || l.para === no),
     })
-    // Ctrl+Z desfaz, Ctrl+Shift+Z ou Ctrl+Y refaz; dentro de terminal ou campo de texto fica com o próprio campo
+    // Ctrl+Z desfaz, Ctrl+Shift+Z ou Ctrl+Y refaz (teclas de Configurações > Atalhos); dentro de terminal ou campo de texto fica com o próprio campo
     const tecla = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || (e.code !== 'KeyZ' && e.code !== 'KeyY')) return
+      const qual = qualAtalho(e, atalhos(), ['desfazer', 'refazer', 'refazer2'])
+      if (!qual) return
       const el = document.activeElement as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable || el.closest('.xterm'))) return
       e.preventDefault()
-      if (e.code === 'KeyY' || e.shiftKey) void refazer()
-      else void desfazer()
+      if (qual === 'desfazer') void desfazer()
+      else void refazer()
     }
     window.addEventListener('keydown', tecla)
     return () => window.removeEventListener('keydown', tecla)
@@ -961,7 +983,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
       if (!i) continue
       if (i.tipo === 'forma' && (i.forma.tipo === 'imagem' || i.forma.tipo === 'video') && i.forma.url) {
         const { url, ...forma } = i.forma
-        if (!arquivos.current.has(url)) { avisar('A imagem ainda está carregando, copie de novo.'); return }
+        if (!arquivos.current.has(url)) { avisar(t('A imagem ainda está carregando, copie de novo.')); return }
         const arquivo = arquivos.current.get(url)
         if (!arquivo) { fora++; continue }
         i = { ...i, forma, arquivo }
@@ -969,11 +991,11 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
       indice.set(n.id, itens.length)
       itens.push(i)
     }
-    if (!itens.length) { if (fora) avisar('O vídeo passa de 20 MB e ficou fora da cópia.', 3000); return }
+    if (!itens.length) { if (fora) avisar(t('O vídeo passa de 20 MB e ficou fora da cópia.'), 3000); return }
     const ligacoes = canvasRef.current.ligacoes.flatMap((l) => (indice.has(l.de) && indice.has(l.para) ? [[indice.get(l.de)!, indice.get(l.para)!] as [number, number]] : []))
     e.preventDefault()
     e.clipboardData.setData('text/plain', JSON.stringify(montarArea(itens, ligacoes), null, 2))
-    avisar(`${itens.length === 1 ? '1 item copiado' : `${itens.length} itens copiados`}${fora ? ` · ${fora === 1 ? '1 vídeo grande ficou' : `${fora} vídeos grandes ficaram`} fora da cópia` : ''}`, fora ? 3000 : 1800)
+    avisar(`${itens.length === 1 ? t('1 item copiado') : t('{n} itens copiados', { n: itens.length })}${fora ? ` · ${fora === 1 ? t('1 vídeo grande ficou fora da cópia') : t('{n} vídeos grandes ficaram fora da cópia', { n: fora })}` : ''}`, fora ? 3000 : 1800)
   }
 
   /** Ctrl+V de uma cópia da Colmeia: recria os itens no ponto do mouse, com as ligações; sessão abre um agente que lê o handoff. */
@@ -985,7 +1007,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
     for (const [k, i] of itens.entries()) {
       if (i.tipo !== 'sessao') continue
       const linhas = i.handoff.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 3)
-      const sim = await perguntar({ titulo: 'Abrir a sessão colada?', linhas: [`${i.agente === 'codex' ? 'Codex' : 'Claude'} em ${i.pasta}`, ...linhas], botao: 'Abrir sessão', perigo: false })
+      const sim = await perguntar({ titulo: t('Abrir a sessão colada?'), linhas: [t('{agente} em {pasta}', { agente: i.agente === 'codex' ? 'Codex' : 'Claude', pasta: i.pasta }), ...linhas], botao: t('Abrir sessão'), perigo: false })
       if (!sim) fora.add(k)
     }
     // o que está ligado só a sessões recusadas fica de fora junto
@@ -1036,7 +1058,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
       const para = novos.get(b)
       if (de && para) await enviar('POST', '/api/ligacoes', { de, para }).catch(() => { falhas++ })
     }
-    if (novos.size || falhas) avisar(`${novos.size === 1 ? '1 item colado' : `${novos.size} itens colados`}${falhas ? ` · ${falhas} ${falhas === 1 ? 'falhou' : 'falharam'}` : ''}`, falhas ? 4000 : 1800)
+    if (novos.size || falhas) avisar(`${novos.size === 1 ? t('1 item colado') : t('{n} itens colados', { n: novos.size })}${falhas ? ` · ${falhas === 1 ? t('1 falhou') : t('{n} falharam', { n: falhas })}` : ''}`, falhas ? 4000 : 1800)
   }
 
   const formasSelecionadas = () => nos.filter((n) => n.selected && n.id.startsWith('f:')).map((n) => (n.data as DadosForma).f)
@@ -1047,24 +1069,28 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
       if (f.tipo !== 'imagem') void enviar('PATCH', `/api/formas/${f.id}`, { cor: c }).catch(() => {})
     }
   }
-  // atalhos do Figma (V, F, R, T, P, Esc) e o Ctrl+V de imagem ou texto direto no quadro
+  // atalhos do Figma (V, F, R, T, P, I, Esc), o Delete e o Ctrl+V de imagem ou texto direto no quadro
   const seletorDeImagem = useRef<HTMLInputElement>(null)
   const ultimas = useRef({ colocarImagem, colocarTexto, copiarSelecao, colarArea, avisar, ondeColar })
   ultimas.current = { colocarImagem, colocarTexto, copiarSelecao, colarArea, avisar, ondeColar }
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || digitando()) return
-      if (e.key === 'Escape') { setFerramenta('mover'); return }
-      const f = FERRAMENTAS.find((x) => x.tecla === e.key.toUpperCase())
-      if (f) { e.preventDefault(); setFerramenta(f.id) }
-      else if (e.key.toUpperCase() === 'I') { e.preventDefault(); seletorDeImagem.current?.click() }
+      if (digitando()) return
+      if (e.key === 'Escape' && !e.ctrlKey && !e.metaKey && !e.altKey) { setFerramenta('mover'); return }
+      const qual = qualAtalho(e, atalhos(), [...FERRAMENTAS.map((x) => x.id), 'imagem', 'apagar', 'apagar2'])
+      if (!qual) return
+      e.preventDefault()
+      if (qual === 'imagem') seletorDeImagem.current?.click()
+      // o mesmo que o Delete do React Flow fazia: o onBeforeDelete (antesDeApagar) pergunta quando precisa
+      else if (qual === 'apagar' || qual === 'apagar2') void deleteElements({ nodes: getNodes().filter((n) => n.selected), edges: getEdges().filter((x) => x.selected) })
+      else setFerramenta(qual as Ferramenta)
     }
     const colar = (e: ClipboardEvent) => {
       if (e.defaultPrevented || digitando() || !e.clipboardData) return
       // cópia de uma Colmeia (Ctrl+C ou Gerar handoff) antes da imagem e do texto comum
       const texto = e.clipboardData.getData('text/plain')
       const area = texto.trimStart().startsWith('{') ? lerArea(texto) : null
-      if (area === 'nova') { e.preventDefault(); ultimas.current.avisar('Essa cópia veio de uma Colmeia mais nova. Atualize esta para colar.', 4000); return }
+      if (area === 'nova') { e.preventDefault(); ultimas.current.avisar(t('Essa cópia veio de uma Colmeia mais nova. Atualize esta para colar.'), 4000); return }
       if (area) { e.preventDefault(); void ultimas.current.colarArea(area, ultimas.current.ondeColar()); return }
       const img = [...e.clipboardData.items].find((i) => i.kind === 'file' && i.type.startsWith('image/'))?.getAsFile()
       if (img) { e.preventDefault(); void ultimas.current.colocarImagem(img).catch(() => {}); return }
@@ -1097,7 +1123,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
 
   // ---------- botão direito ----------
 
-  const tituloNovo = () => (pastaPadrao ? `Novo aqui · ${pastaPadrao.split(/[\\/]/).pop()}` : 'Novo aqui')
+  const tituloNovo = () => (pastaPadrao ? t('Novo aqui · {pasta}', { pasta: pastaPadrao.split(/[\\/]/).pop() ?? '' }) : t('Novo aqui'))
   const menuDoFundo = (e: EventoMouse | globalThis.MouseEvent) => {
     e.preventDefault()
     lerPutty()
@@ -1112,10 +1138,10 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
       item('Claude', LogoClaude, COR.claude, () => void criarTerminal({ tipo: 'claude', cwd }, p).catch(() => {})),
       item('Codex', LogoCodex, COR.codex, () => void criarTerminal({ tipo: 'codex', cwd }, p).catch(() => {})),
       item('PowerShell', IconeTerminal, COR.shell, () => void criarTerminal({ tipo: 'shell', cwd }, p).then(ligar).catch(() => {})),
-      item('Janela do Git', GitBranch, COR.git, () => void criarTerminal({ tipo: 'git', cwd, titulo: 'Git' }, p).then(ligar).catch(() => {})),
+      item(t('Janela do Git'), GitBranch, COR.git, () => void criarTerminal({ tipo: 'git', cwd, titulo: 'Git' }, p).then(ligar).catch(() => {})),
       { rotulo: 'PuTTY', Icone: Server, cor: COR.putty, sub: sessoesPutty.length
         ? sessoesPutty.map((nome) => item(nome, Server, COR.putty, () => void criarTerminal({ tipo: 'putty', cwd, putty: nome, titulo: `PuTTY · ${nome}` }, p).then(ligar).catch(() => {})))
-        : [{ rotulo: 'Nenhuma sessão salva no PuTTY' }] },
+        : [{ rotulo: t('Nenhuma sessão salva no PuTTY') }] },
     ]
   }
   // opções padrão do canvas (criar no ponto p): no fundo e também dentro de frames e retângulos
@@ -1123,73 +1149,73 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
     return [
         ...novosTerminais(p, pastaPadrao),
         'separador',
-        item('Nota', StickyNote, COR.nota, () => void criarBloco('nota', p).catch(() => {})),
+        item(t('Nota'), StickyNote, COR.nota, () => void criarBloco('nota', p).catch(() => {})),
         item('Checklist', ListChecks, COR.checklist, () => void criarBloco('checklist', p).catch(() => {})),
-        item('Líder para uma demanda…', Crown, COR.lider, () => setLiderAberto(true)),
+        item(t('Líder para uma demanda…'), Crown, COR.lider, () => setLiderAberto(true)),
         'separador',
-        item('Frame', IconeFrame, cor, () => void criarForma('frame', { ...p, ...TAM.frame }, { cor }).catch(() => {})),
-        item('Retângulo', Square, cor, () => void criarForma('retangulo', { ...p, ...TAM.retangulo }, { cor }).catch(() => {})),
-        item('Texto', Type, cor, () => textoNovo({ ...p, ...TAM.texto }, { cor: cor === CORES[0] ? 'var(--foreground)' : cor })),
-        item('Imagem do computador…', ImagePlus, cor, () => { ultimoPonto.current = p; seletorDeImagem.current?.click() }),
+        item(t('Frame'), IconeFrame, cor, () => void criarForma('frame', { ...p, ...TAM.frame }, { cor }).catch(() => {})),
+        item(t('Retângulo'), Square, cor, () => void criarForma('retangulo', { ...p, ...TAM.retangulo }, { cor }).catch(() => {})),
+        item(t('Texto'), Type, cor, () => textoNovo({ ...p, ...TAM.texto }, { cor: cor === CORES[0] ? 'var(--foreground)' : cor })),
+        item(t('Imagem do computador…'), ImagePlus, cor, () => { ultimoPonto.current = p; seletorDeImagem.current?.click() }),
         'separador',
         { rotulo: 'Widgets', Icone: LayoutGrid, sub: (Object.keys(NOME_WIDGET) as TipoWidget[]).map((tipo) => item(NOME_WIDGET[tipo], ICONE_WIDGET[tipo], COR_WIDGET[tipo], () => void criarWidget(tipo, p).catch(() => {}))) },
         'separador',
-        { rotulo: mostrarFora ? 'Esconder sessões de fora' : 'Mostrar sessões de fora', Icone: mostrarFora ? EyeOff : Eye, acao: alternarFora },
-        ...(fora.some((s) => s.agente === 'claude') ? [{ rotulo: `Migrar todas as sessões de fora (${fora.filter((s) => s.agente === 'claude').length})`, Icone: IconeTerminal, cor: COR.claude, acao: () => void migrarTodas() } as ItemMenu] : []),
-        { rotulo: 'Organizar em frames por agente', Icone: LayoutDashboard, acao: () => void organizar() },
-        { rotulo: 'Ajustar à tela', Icone: Maximize, acao: () => void fitView({ maxZoom: 0.9, padding: 0.12, duration: 300 }) },
+        { rotulo: mostrarFora ? t('Esconder sessões de fora') : t('Mostrar sessões de fora'), Icone: mostrarFora ? EyeOff : Eye, acao: alternarFora },
+        ...(fora.some((s) => s.agente === 'claude') ? [{ rotulo: t('Migrar todas as sessões de fora ({n})', { n: fora.filter((s) => s.agente === 'claude').length }), Icone: IconeTerminal, cor: COR.claude, acao: () => void migrarTodas() } as ItemMenu] : []),
+        { rotulo: t('Organizar em frames por agente'), Icone: LayoutDashboard, acao: () => void organizar() },
+        { rotulo: t('Ajustar à tela'), Icone: Maximize, acao: () => void fitView({ maxZoom: 0.9, padding: 0.12, duration: tempoAnimado(300) }) },
     ]
   }
 
   const menuDoNo = (e: EventoMouse, n: Node) => {
     e.preventDefault()
     const perto = { x: n.position.x + ((n.width as number) || 300) + 80, y: n.position.y }
-    const ir = () => void setCenter(n.position.x + ((n.width as number) || 300) / 2, n.position.y + ((n.height as number) || 200) / 2, { zoom: 1, duration: 300 })
+    const ir = () => void setCenter(n.position.x + ((n.width as number) || 300) / 2, n.position.y + ((n.height as number) || 200) / 2, { zoom: 1, duration: tempoAnimado(300) })
     let itens: ItemMenu[] = []
     let titulo = ''
     if (n.type === 'terminal') {
       lerPutty()
-      const t = (n.data as DadosTerminal).t
-      titulo = nomeDoTerminal(t, (n.data as DadosTerminal).sessao)
-      const agente = t.tipo === 'claude' || t.tipo === 'codex'
+      const term = (n.data as DadosTerminal).t
+      titulo = nomeDoTerminal(term, (n.data as DadosTerminal).sessao)
+      const agente = term.tipo === 'claude' || term.tipo === 'codex'
       itens = [
-        { rotulo: 'Ampliar', Icone: Maximize2, acao: () => setAmpliado(t.id) },
-        { rotulo: 'Centralizar aqui', Icone: Maximize, acao: ir },
-        { rotulo: 'Renomear', Icone: Pencil, acao: () => setEditando(n.id) },
-        ...(t.vivo
-          ? [{ rotulo: agente ? 'Interromper (Esc)' : 'Interromper (Ctrl+C)', Icone: CircleStop, acao: () => tecla(t.id, agente ? '\x1b' : '\x03') } as ItemMenu,
-            { rotulo: 'Reiniciar sessão', Icone: RefreshCw, acao: () => void reiniciar(t) } as ItemMenu,
-            ...(t.tipo === 'putty' ? [{ rotulo: 'Entrar sem senha daqui em diante', Icone: KeyRound, cor: COR.putty, acao: () => void semSenha(t) } as ItemMenu] : [])]
-          : [{ rotulo: t.tipo === 'claude' && t.sessao ? 'Retomar a conversa' : 'Abrir de novo', Icone: RotateCcw, acao: () => void enviar('POST', `/api/terminais/${t.id}/reabrir`).catch(() => {}) } as ItemMenu]),
+        { rotulo: t('Ampliar'), Icone: Maximize2, acao: () => setAmpliado(term.id) },
+        { rotulo: t('Centralizar aqui'), Icone: Maximize, acao: ir },
+        { rotulo: t('Renomear'), Icone: Pencil, acao: () => setEditando(n.id) },
+        ...(term.vivo
+          ? [{ rotulo: agente ? t('Interromper (Esc)') : t('Interromper (Ctrl+C)'), Icone: CircleStop, acao: () => tecla(term.id, agente ? '\x1b' : '\x03') } as ItemMenu,
+            { rotulo: t('Reiniciar sessão'), Icone: RefreshCw, acao: () => void reiniciar(term) } as ItemMenu,
+            ...(term.tipo === 'putty' ? [{ rotulo: t('Entrar sem senha daqui em diante'), Icone: KeyRound, cor: COR.putty, acao: () => void semSenha(term) } as ItemMenu] : [])]
+          : [{ rotulo: term.tipo === 'claude' && term.sessao ? t('Retomar a conversa') : t('Abrir de novo'), Icone: RotateCcw, acao: () => void enviar('POST', `/api/terminais/${term.id}/reabrir`).catch(() => {}) } as ItemMenu]),
         // sem conversa ainda não há o que passar adiante
-        ...(agente && t.sessao ? [{ rotulo: 'Gerar handoff', Icone: ClipboardCopy, acao: () => setHandoff(alvoDe(n, t.sessao!, t.tipo as 'claude' | 'codex', titulo, t.cwd)) } as ItemMenu] : []),
+        ...(agente && term.sessao ? [{ rotulo: t('Gerar handoff'), Icone: ClipboardCopy, acao: () => setHandoff(alvoDe(n, term.sessao!, term.tipo as 'claude' | 'codex', titulo, term.cwd)) } as ItemMenu] : []),
         'separador',
-        { rotulo: 'Nota ligada', Icone: StickyNote, cor: COR.nota, acao: () => void criarBloco('nota', undefined, n.id).catch(() => {}) },
-        { rotulo: 'Checklist ligada', Icone: ListChecks, cor: COR.checklist, acao: () => void criarBloco('checklist', undefined, n.id).catch(() => {}) },
-        { rotulo: 'Trabalhador Claude ligado', Icone: LogoClaude, cor: COR.trabalhador, acao: () => void criarTerminal({ tipo: 'claude', cwd: t.cwd, pai: t.id }, { x: perto.x, y: n.position.y + ((n.height as number) || 500) + 90 }).catch(() => {}) },
+        { rotulo: t('Nota ligada'), Icone: StickyNote, cor: COR.nota, acao: () => void criarBloco('nota', undefined, n.id).catch(() => {}) },
+        { rotulo: t('Checklist ligada'), Icone: ListChecks, cor: COR.checklist, acao: () => void criarBloco('checklist', undefined, n.id).catch(() => {}) },
+        { rotulo: t('Trabalhador Claude ligado'), Icone: LogoClaude, cor: COR.trabalhador, acao: () => void criarTerminal({ tipo: 'claude', cwd: term.cwd, pai: term.id }, { x: perto.x, y: n.position.y + ((n.height as number) || 500) + 90 }).catch(() => {}) },
         'separador',
-        ...novosTerminais(perto, t.cwd, n.id),
+        ...novosTerminais(perto, term.cwd, n.id),
         'separador',
-        { rotulo: 'Fechar terminal', Icone: Trash2, perigo: true, acao: () => void enviar('DELETE', `/api/terminais/${t.id}`).catch(() => {}) },
+        { rotulo: t('Fechar terminal'), Icone: Trash2, perigo: true, acao: () => void enviar('DELETE', `/api/terminais/${term.id}`).catch(() => {}) },
       ]
     } else if (n.type === 'sessao') {
       const s = (n.data as DadosSessao).s
       const possiveisDonos = canvas.terminais.filter((x) => x.tipo === 'claude' || x.tipo === 'codex')
       titulo = s.nome || s.titulo || s.id.slice(0, 8)
       itens = [
-        { rotulo: 'Ver detalhes', Icone: Maximize2, acao: () => aoAbrir(s.id) },
-        ...(s.agente === 'claude' ? [{ rotulo: 'Migrar para o canvas (fecha a de fora)', Icone: IconeTerminal, cor: COR.claude, acao: () => void migrarRef.current(s.id).catch(() => {}) } as ItemMenu] : []),
-        { rotulo: 'Gerar handoff', Icone: ClipboardCopy, acao: () => setHandoff(alvoDe(n, s.id, s.agente, titulo, s.pasta || pastaPadrao)) },
-        { rotulo: 'Trabalhador Claude ligado', Icone: LogoClaude, cor: COR.trabalhador, acao: () => void criarTerminal({ tipo: 'claude', cwd: s.pasta || pastaPadrao, paiSessao: s.id }, perto).catch(() => {}) },
-        { rotulo: 'Janela do Git desta pasta', Icone: GitBranch, cor: COR.git, acao: () => void criarTerminal({ tipo: 'git', cwd: s.pasta || pastaPadrao, titulo: 'Git' }, perto).catch(() => {}) },
-        { rotulo: 'Nota ligada', Icone: StickyNote, cor: COR.nota, acao: () => void criarBloco('nota', undefined, n.id).catch(() => {}) },
-        { rotulo: 'Checklist ligada', Icone: ListChecks, cor: COR.checklist, acao: () => void criarBloco('checklist', undefined, n.id).catch(() => {}) },
-        ...(possiveisDonos.length ? [{ rotulo: 'Prender ao agente que a abriu', Icone: Link2, sub: possiveisDonos.map((t) => ({
+        { rotulo: t('Ver detalhes'), Icone: Maximize2, acao: () => aoAbrir(s.id) },
+        ...(s.agente === 'claude' ? [{ rotulo: t('Migrar para o canvas (fecha a de fora)'), Icone: IconeTerminal, cor: COR.claude, acao: () => void migrarRef.current(s.id).catch(() => {}) } as ItemMenu] : []),
+        { rotulo: t('Gerar handoff'), Icone: ClipboardCopy, acao: () => setHandoff(alvoDe(n, s.id, s.agente, titulo, s.pasta || pastaPadrao)) },
+        { rotulo: t('Trabalhador Claude ligado'), Icone: LogoClaude, cor: COR.trabalhador, acao: () => void criarTerminal({ tipo: 'claude', cwd: s.pasta || pastaPadrao, paiSessao: s.id }, perto).catch(() => {}) },
+        { rotulo: t('Janela do Git desta pasta'), Icone: GitBranch, cor: COR.git, acao: () => void criarTerminal({ tipo: 'git', cwd: s.pasta || pastaPadrao, titulo: 'Git' }, perto).catch(() => {}) },
+        { rotulo: t('Nota ligada'), Icone: StickyNote, cor: COR.nota, acao: () => void criarBloco('nota', undefined, n.id).catch(() => {}) },
+        { rotulo: t('Checklist ligada'), Icone: ListChecks, cor: COR.checklist, acao: () => void criarBloco('checklist', undefined, n.id).catch(() => {}) },
+        ...(possiveisDonos.length ? [{ rotulo: t('Prender ao agente que a abriu'), Icone: Link2, sub: possiveisDonos.map((t) => ({
           rotulo: nomeDoTerminal(t, t.sessao ? porSessao.get(t.sessao) || null : null), Icone: t.tipo === 'codex' ? LogoCodex : LogoClaude,
           acao: () => void enviar('PUT', `/api/donos/${s.id}`, { terminal: t.id }).catch(() => {}),
         })) } as ItemMenu] : []),
         'separador',
-        { rotulo: 'Esconder sessões de fora', Icone: EyeOff, acao: alternarFora },
+        { rotulo: t('Esconder sessões de fora'), Icone: EyeOff, acao: alternarFora },
       ]
     } else if (n.type === 'nota' || n.type === 'checklist') {
       const b = (n.data as DadosBloco).b
@@ -1197,36 +1223,36 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
       const corBloco = (c: string) => void enviar('PATCH', `/api/blocos/${b.id}`, { cor: c }).catch(() => {})
       titulo = b.titulo
       itens = [
-        { rotulo: n.type === 'nota' ? 'Enviar aos terminais ligados' : 'Executar nos terminais ligados', Icone: Send, acao: () => void enviar('POST', `/api/blocos/${b.id}/enviar`).catch(() => {}) },
-        { rotulo: 'Renomear', Icone: Pencil, acao: () => setEditando(n.id) },
-        { rotulo: 'Cor', Icone: Square, cor: b.cor || COR[tipo], sub: [
-          { rotulo: `Padrão${b.cor ? '' : ' ✓'}`, Icone: tipo === 'nota' ? StickyNote : ListChecks, cor: COR[tipo], acao: () => corBloco('') },
-          ...CORES.map((c, i) => ({ rotulo: `${NOMES_COR[i]}${b.cor === c ? ' ✓' : ''}`, Icone: Square, cor: c, acao: () => corBloco(c) })),
+        { rotulo: n.type === 'nota' ? t('Enviar aos terminais ligados') : t('Executar nos terminais ligados'), Icone: Send, acao: () => void enviar('POST', `/api/blocos/${b.id}/enviar`).catch(() => {}) },
+        { rotulo: t('Renomear'), Icone: Pencil, acao: () => setEditando(n.id) },
+        { rotulo: t('Cor'), Icone: Square, cor: b.cor || COR[tipo], sub: [
+          { rotulo: `${t('Padrão')}${b.cor ? '' : ' ✓'}`, Icone: tipo === 'nota' ? StickyNote : ListChecks, cor: COR[tipo], acao: () => corBloco('') },
+          ...CORES.map((c, i) => ({ rotulo: `${nomesCor()[i]}${b.cor === c ? ' ✓' : ''}`, Icone: Square, cor: c, acao: () => corBloco(c) })),
         ] },
         'separador',
-        { rotulo: n.type === 'nota' ? 'Apagar nota' : 'Apagar checklist', Icone: Trash2, perigo: true, acao: () => {
+        { rotulo: n.type === 'nota' ? t('Apagar nota') : t('Apagar checklist'), Icone: Trash2, perigo: true, acao: () => {
           const passo = passoBlocoApagado(n.id) // copia o conteúdo antes de apagar, para o Ctrl+Z trazer de volta
           void enviar('DELETE', `/api/blocos/${b.id}`).then(() => registrar(passo)).catch(() => {})
         } },
       ]
     } else if (n.id.startsWith('f:')) {
       const f = (n.data as DadosForma).f
-      const NOME: Record<TipoForma, string> = { frame: 'Frame', retangulo: 'Retângulo', texto: 'Texto', imagem: 'Imagem', desenho: 'Desenho', video: 'Vídeo', pagina: 'Página' }
+      const NOME: Record<TipoForma, string> = { frame: t('Frame'), retangulo: t('Retângulo'), texto: t('Texto'), imagem: t('Imagem'), desenho: t('Desenho'), video: t('Vídeo'), pagina: t('Página') }
       titulo = f.tipo === 'frame' || f.tipo === 'video' || f.tipo === 'pagina' ? f.texto || NOME[f.tipo] : NOME[f.tipo]
       const mudar = (dados: Partial<Forma>) => void enviar('PATCH', `/api/formas/${f.id}`, dados).catch(() => {})
       itens = [
         ...(f.tipo === 'frame' ? [
-          { rotulo: 'Renomear', Icone: Pencil, acao: () => setEditando(n.id) } as ItemMenu,
-          { rotulo: 'Cor', Icone: Square, cor: f.cor || CORES[0], sub: CORES.map((c, i) => ({ rotulo: `${NOMES_COR[i]}${f.cor === c ? ' ✓' : ''}`, Icone: Square, cor: c, acao: () => mudar({ cor: c }) })) } as ItemMenu,
-          { rotulo: 'Tom do fundo', Icone: Square, sub: [0, 5, 12, 20, 35, 50, 75].map((o) => ({ rotulo: `${o === 0 ? 'Sem fundo' : `${o}%`}${(f.opacidade ?? 12) === o ? ' ✓' : ''}`, acao: () => mudar({ opacidade: o }) })) } as ItemMenu,
+          { rotulo: t('Renomear'), Icone: Pencil, acao: () => setEditando(n.id) } as ItemMenu,
+          { rotulo: t('Cor'), Icone: Square, cor: f.cor || CORES[0], sub: CORES.map((c, i) => ({ rotulo: `${nomesCor()[i]}${f.cor === c ? ' ✓' : ''}`, Icone: Square, cor: c, acao: () => mudar({ cor: c }) })) } as ItemMenu,
+          { rotulo: t('Tom do fundo'), Icone: Square, sub: [0, 5, 12, 20, 35, 50, 75].map((o) => ({ rotulo: `${o === 0 ? t('Sem fundo') : `${o}%`}${(f.opacidade ?? 12) === o ? ' ✓' : ''}`, acao: () => mudar({ opacidade: o }) })) } as ItemMenu,
         ] : []),
         ...(f.tipo === 'texto' ? [
-          { rotulo: 'Editar texto', Icone: Pencil, acao: () => setEditando(n.id) } as ItemMenu,
-          ...TAMANHOS_TEXTO.map(([r, t]) => ({ rotulo: `${r}${(f.tamanho || 18) === t ? ' ✓' : ''}`, Icone: Type, acao: () => mudar({ tamanho: t }) }) as ItemMenu),
+          { rotulo: t('Editar texto'), Icone: Pencil, acao: () => setEditando(n.id) } as ItemMenu,
+          ...tamanhosTexto().map(([r, tm]) => ({ rotulo: `${r}${(f.tamanho || 18) === tm ? ' ✓' : ''}`, Icone: Type, acao: () => mudar({ tamanho: tm }) }) as ItemMenu),
         ] : []),
-        ...(f.tipo === 'desenho' ? [1, 3, 6, 12].map((e) => ({ rotulo: `Traço ${e}${(f.espessura || 3) === e ? ' ✓' : ''}`, Icone: Pencil, acao: () => mudar({ espessura: e }) }) as ItemMenu) : []),
-        ...(f.tipo !== 'imagem' && f.tipo !== 'video' && f.tipo !== 'pagina' && f.tipo !== 'frame' ? [{ rotulo: 'Usar a cor escolhida na barra', Icone: Square, cor, acao: () => mudar({ cor }) } as ItemMenu] : []),
-        { rotulo: 'Apagar', Icone: Trash2, perigo: true, acao: () => void enviar('DELETE', `/api/formas/${f.id}`).then(() => registrar(passoFormaApagada(f, { x: n.position.x, y: n.position.y, w: n.width as number, h: n.height as number }))).catch(() => {}) },
+        ...(f.tipo === 'desenho' ? [1, 3, 6, 12].map((e) => ({ rotulo: `${t('Traço {n}', { n: e })}${(f.espessura || 3) === e ? ' ✓' : ''}`, Icone: Pencil, acao: () => mudar({ espessura: e }) }) as ItemMenu) : []),
+        ...(f.tipo !== 'imagem' && f.tipo !== 'video' && f.tipo !== 'pagina' && f.tipo !== 'frame' ? [{ rotulo: t('Usar a cor escolhida na barra'), Icone: Square, cor, acao: () => mudar({ cor }) } as ItemMenu] : []),
+        { rotulo: t('Apagar'), Icone: Trash2, perigo: true, acao: () => void enviar('DELETE', `/api/formas/${f.id}`).then(() => registrar(passoFormaApagada(f, { x: n.position.x, y: n.position.y, w: n.width as number, h: n.height as number }))).catch(() => {}) },
         'separador',
         ...itensDoFundo(screenToFlowPosition({ x: e.clientX, y: e.clientY })),
       ]
@@ -1235,23 +1261,23 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
       titulo = w.titulo
       const crono = (acao: string) => void enviar('POST', `/api/widgets/${w.id}/cronometro`, { acao }).catch(() => {})
       itens = [
-        { rotulo: 'Renomear', Icone: Pencil, acao: () => setEditando(n.id) },
+        { rotulo: t('Renomear'), Icone: Pencil, acao: () => setEditando(n.id) },
         ...(w.tipo === 'cronometro' && !w.config.auto ? [
-          w.config.inicio ? { rotulo: 'Pausar', Icone: CircleStop, acao: () => crono('pausar') } as ItemMenu : { rotulo: 'Iniciar', Icone: Play, acao: () => crono('iniciar') } as ItemMenu,
+          w.config.inicio ? { rotulo: t('Pausar'), Icone: CircleStop, acao: () => crono('pausar') } as ItemMenu : { rotulo: t('Iniciar'), Icone: Play, acao: () => crono('iniciar') } as ItemMenu,
         ] : []),
-        ...(w.tipo === 'cronometro' ? [{ rotulo: 'Zerar', Icone: RotateCcw, acao: () => crono('zerar') } as ItemMenu] : []),
+        ...(w.tipo === 'cronometro' ? [{ rotulo: t('Zerar'), Icone: RotateCcw, acao: () => crono('zerar') } as ItemMenu] : []),
         'separador',
-        { rotulo: 'Apagar widget', Icone: Trash2, perigo: true, acao: () => void enviar('DELETE', `/api/widgets/${w.id}`).catch(() => {}) },
+        { rotulo: t('Apagar widget'), Icone: Trash2, perigo: true, acao: () => void enviar('DELETE', `/api/widgets/${w.id}`).catch(() => {}) },
       ]
     } else if (n.type === 'subagente') {
       const d = n.data as DadosSub
-      titulo = d.sub.titulo || d.sub.nome || 'subagente'
+      titulo = d.sub.titulo || d.sub.nome || t('subagente')
       itens = d.sessao
         ? [
-            { rotulo: 'Ver detalhes da sessão', Icone: Maximize2, acao: () => aoAbrir(d.sub.id) },
-            { rotulo: 'Soltar do agente (volta para as sessões de fora)', Icone: Unlink, acao: () => void enviar('PUT', `/api/donos/${d.sub.id}`, { terminal: null }).catch(() => {}) },
+            { rotulo: t('Ver detalhes da sessão'), Icone: Maximize2, acao: () => aoAbrir(d.sub.id) },
+            { rotulo: t('Soltar do agente (volta para as sessões de fora)'), Icone: Unlink, acao: () => void enviar('PUT', `/api/donos/${d.sub.id}`, { terminal: null }).catch(() => {}) },
           ]
-        : [{ rotulo: 'Ver detalhes do subagente', Icone: Maximize2, acao: () => aoAbrir(d.sub.id) }]
+        : [{ rotulo: t('Ver detalhes do subagente'), Icone: Maximize2, acao: () => aoAbrir(d.sub.id) }]
     }
     setMenu({ x: e.clientX, y: e.clientY, titulo, itens })
   }
@@ -1260,7 +1286,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
     e.preventDefault()
     const d = ed.data as DadosAresta | undefined
     if (!d?.ligacao && !d?.soltar) return
-    setMenu({ x: e.clientX, y: e.clientY, itens: [{ rotulo: d.soltar ? 'Soltar este terminal' : 'Cortar ligação', Icone: Unlink, perigo: true, acao: () => cortar(d, ed.source, ed.target) }] })
+    setMenu({ x: e.clientX, y: e.clientY, itens: [{ rotulo: d.soltar ? t('Soltar este terminal') : t('Cortar ligação'), Icone: Unlink, perigo: true, acao: () => cortar(d, ed.source, ed.target) }] })
   }
 
   // ---------- Ir até um agente (dock): a visão vai até o frame em que ele está; fora de frame, até o terminal ----------
@@ -1275,7 +1301,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
     const frame = lista
       .filter((f) => f.type === 'frame' && cx >= f.position.x && cx <= f.position.x + larg(f) && cy >= f.position.y && cy <= f.position.y + alt(f))
       .sort((a, b) => larg(a) * alt(a) - larg(b) * alt(b))[0]
-    void fitView({ nodes: [{ id: frame?.id ?? id }], padding: 0.06, maxZoom: 1, duration: 400 })
+    void fitView({ nodes: [{ id: frame?.id ?? id }], padding: 0.06, maxZoom: 1, duration: tempoAnimado(400) })
   }
 
   // ---------- Atalho do servidor (abrir.vbs <sessão do PuTTY> abre o canvas com ?servidor=<sessão>) ----------
@@ -1288,7 +1314,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
     const u = new URL(location.href)
     u.searchParams.delete('servidor')
     history.replaceState(null, '', u) // recarregar a página não abre outro par
-    void abrirServidor(nome).catch((e) => avisar(`Não deu para abrir o servidor: ${(e as Error).message}`, 10000))
+    void abrirServidor(nome).catch((e) => avisar(t('Não deu para abrir o servidor: {erro}', { erro: (e as Error).message }), 10000))
   }, [nos.length])
   const abrirServidor = async (nome: string) => {
     const { terminais, ligacoes } = canvasRef.current
@@ -1301,21 +1327,21 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
       if (!a) continue
       for (const t of [a, p]) if (!t.vivo) await enviar('POST', `/api/terminais/${t.id}/reabrir`)
       // depois do ajuste à tela da primeira abertura
-      setTimeout(() => void fitView({ nodes: [{ id: `t:${a.id}` }, { id: `t:${p.id}` }], padding: 0.06, maxZoom: 1, duration: 400 }), 300)
+      setTimeout(() => void fitView({ nodes: [{ id: `t:${a.id}` }, { id: `t:${p.id}` }], padding: 0.06, maxZoom: 1, duration: tempoAnimado(400) }), 300)
       return
     }
     const { sessoes = [] } = await fetch(api('/api/putty')).then((r) => r.json()) as { sessoes?: string[] }
-    if (!sessoes.includes(nome)) { avisar(`Não há sessão "${nome}" salva no PuTTY deste PC`, 10000); return }
+    if (!sessoes.includes(nome)) { avisar(t('Não há sessão "{nome}" salva no PuTTY deste PC', { nome }), 10000); return }
     const lista = nosRef.current.filter((n) => !n.id.startsWith('sub:'))
     const x = lista.length ? Math.max(...lista.map((n) => n.position.x + ((n.width as number) || n.measured?.width || 300))) + 300 : 0
     const y = lista.length ? Math.min(...lista.map((n) => n.position.y)) : 0
     const PAD = 40, VAO = 80, { w, h } = TAM.terminal
-    const claude = await criarTerminal({ tipo: 'claude', cwd: pastaPadrao, titulo: `Servidor ${nome}` }, { x: x + PAD, y: y + PAD })
+    const claude = await criarTerminal({ tipo: 'claude', cwd: pastaPadrao, titulo: t('Servidor {nome}', { nome }) }, { x: x + PAD, y: y + PAD })
     const putty = await criarTerminal({ tipo: 'putty', cwd: pastaPadrao, putty: nome, titulo: `PuTTY · ${nome}` }, { x: x + PAD + w + VAO, y: y + PAD })
     ligarNos(`t:${claude.id}`, `t:${putty.id}`)
     const caixa = { x, y, w: PAD * 2 + w * 2 + VAO, h: PAD * 2 + h }
-    await criarForma('frame', caixa, { texto: `Servidor · ${nome}`, cor: COR.putty })
-    void fitBounds({ x: caixa.x, y: caixa.y, width: caixa.w, height: caixa.h }, { padding: 0.06, duration: 400 })
+    await criarForma('frame', caixa, { texto: t('Servidor · {nome}', { nome }), cor: COR.putty })
+    void fitBounds({ x: caixa.x, y: caixa.y, width: caixa.w, height: caixa.h }, { padding: 0.06, duration: tempoAnimado(400) })
   }
 
   // Tab vai ao próximo agente (Shift+Tab, ao anterior); segurando Tab, as setas andam só entre os que estão trabalhando.
@@ -1323,26 +1349,30 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
   const ultimoAgente = useRef<string | null>(null)
   const irAteRef = useRef(irAte)
   irAteRef.current = irAte
+  // as teclas vêm de Configurações > Atalhos ("proximo" e "anterior")
   useEffect(() => {
-    let segurando = false
+    let segurando = 0 // 1 próximo, -1 anterior, 0 nenhum
+    let codigo = '' // a tecla segurada: ela, ao subir, anda
     let usouSeta = false
     const andar = (passo: number, soTrabalhando: boolean) => {
       const lista = agentesDoCanvas(nosRef.current).filter((n) => !soTrabalhando || (n.data as DadosTerminal).t.status === 'trabalhando')
-      if (!lista.length) { avisar(soTrabalhando ? 'Nenhum agente trabalhando agora' : 'Nenhum agente no canvas'); return }
+      if (!lista.length) { avisar(soTrabalhando ? t('Nenhum agente trabalhando agora') : t('Nenhum agente no canvas')); return }
       const i = lista.findIndex((n) => n.id === ultimoAgente.current)
       const j = ((i < 0 ? (passo > 0 ? -1 : 0) : i) + passo + lista.length) % lista.length
-      const { t, sessao } = lista[j].data as DadosTerminal
+      const { t: term, sessao } = lista[j].data as DadosTerminal
       ultimoAgente.current = lista[j].id
       irAteRef.current(lista[j].id)
-      avisar(`${nomeDoTerminal(t, sessao)} · ${j + 1}/${lista.length}${soTrabalhando ? ' trabalhando' : ''}`)
+      const nome = nomeDoTerminal(term, sessao)
+      avisar(soTrabalhando ? t('{nome} · {n}/{total} trabalhando', { nome, n: j + 1, total: lista.length }) : `${nome} · ${j + 1}/${lista.length}`)
     }
     const SETAS = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']
     const desce = (e: KeyboardEvent) => {
-      if (e.key === 'Tab') {
+      const qual = qualAtalho(e, atalhos(), ['proximo', 'anterior'])
+      if (qual) {
         // terminal com foco ou selecionado: o Tab é dele (completar, trocar de modo no Claude)
-        if (e.ctrlKey || e.metaKey || e.altKey || digitando() || nosRef.current.some((n) => n.selected && n.type === 'terminal')) return
+        if (digitando() || nosRef.current.some((n) => n.selected && n.type === 'terminal')) return
         e.preventDefault()
-        if (!e.repeat) { segurando = true; usouSeta = false }
+        if (!e.repeat) { segurando = qual === 'anterior' ? -1 : 1; codigo = e.code; usouSeta = false }
         return
       }
       if (segurando && SETAS.includes(e.key)) {
@@ -1354,11 +1384,12 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
       }
     }
     const sobe = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab' || !segurando) return
-      segurando = false
-      if (!usouSeta) andar(e.shiftKey ? -1 : 1, false)
+      if (e.code !== codigo || !segurando) return
+      const passo = segurando
+      segurando = 0
+      if (!usouSeta) andar(passo, false)
     }
-    const solta = () => { segurando = false }
+    const solta = () => { segurando = 0 }
     window.addEventListener('keydown', desce, true)
     window.addEventListener('keyup', sobe, true)
     window.addEventListener('blur', solta)
@@ -1616,7 +1647,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
     salvar(guardadas)
     registrar(passoMovimento(antes, { ...antes, ...guardadas }))
     for (const f of novosFrames) await criarForma('frame', f.caixa, { texto: f.texto, cor: f.cor }).catch(() => {})
-    setTimeout(() => void fitView({ padding: 0.08, duration: 400 }), 150)
+    setTimeout(() => void fitView({ padding: 0.08, duration: tempoAnimado(400) }), 150)
   }
 
   const antesDeApagar = async ({ nodes: ns, edges }: { nodes: Node[]; edges: Edge[] }) => {
@@ -1627,20 +1658,26 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
     if (!nos.length && !cortes.length) return false
     const terms = nos.filter((n) => n.type === 'terminal').map((n) => n.data as DadosTerminal)
     const cronos = nos.map((n) => (n.type === 'widget' ? (n.data as DadosNoWidget).w : null)).filter((w): w is Widget => w?.tipo === 'cronometro' && !!w.config.inicio)
-    if (terms.length || cronos.length) {
+    // Configurações > Canvas: sempre, só com o agente no meio de algo (trabalhando ou pedindo permissão) ou com o processo aberto
+    const { confirmar } = prefCanvas
+    const pedeTerminal = terms.some(({ t }) => confirmar === 'sempre' || (confirmar === 'vivo' ? t.vivo : t.status === 'trabalhando' || t.status === 'aguardando'))
+    if (pedeTerminal || cronos.length) {
       const linhas: string[] = []
       if (terms.length) {
-        const nomes = terms.map(({ t, sessao }) => `"${nomeDoTerminal(t, sessao)}"${t.status === 'trabalhando' ? ' (trabalhando agora)' : !t.vivo ? ' (já encerrado)' : ''}`).join(', ')
+        const nomes = terms.map(({ t: term, sessao }) => {
+          const nome = nomeDoTerminal(term, sessao)
+          return term.status === 'trabalhando' ? t('"{nome}" (trabalhando agora)', { nome }) : !term.vivo ? t('"{nome}" (já encerrado)', { nome }) : `"${nome}"`
+        }).join(', ')
         linhas.push(terms.length === 1
-          ? `O terminal ${nomes} vai ser fechado. O que estiver rodando nele para na hora, e o Ctrl+Z não traz de volta.`
-          : `Os terminais ${nomes} vão ser fechados. O que estiver rodando neles para na hora, e o Ctrl+Z não traz de volta.`)
+          ? t('O terminal {nomes} vai ser fechado. O que estiver rodando nele para na hora, e o Ctrl+Z não traz de volta.', { nomes })
+          : t('Os terminais {nomes} vão ser fechados. O que estiver rodando neles para na hora, e o Ctrl+Z não traz de volta.', { nomes }))
       }
-      for (const w of cronos) linhas.push(`O cronômetro "${w.titulo}" está contando e vai ser apagado.`)
+      for (const w of cronos) linhas.push(t('O cronômetro "{titulo}" está contando e vai ser apagado.', { titulo: w.titulo }))
       const outros = nos.length - terms.length - cronos.length
-      if (outros) linhas.push(`Mais ${outros} ${outros === 1 ? 'item selecionado vai' : 'itens selecionados vão'} junto.`)
+      if (outros) linhas.push(outros === 1 ? t('Mais 1 item selecionado vai junto.') : t('Mais {n} itens selecionados vão junto.', { n: outros }))
       const sim = await perguntar({
-        titulo: nos.length === 1 ? (terms.length ? 'Fechar este terminal?' : 'Apagar este cronômetro?') : `Apagar ${nos.length} itens?`,
-        linhas, botao: terms.length ? 'Fechar e apagar' : 'Apagar',
+        titulo: nos.length === 1 ? (terms.length ? t('Fechar este terminal?') : t('Apagar este cronômetro?')) : t('Apagar {n} itens?', { n: nos.length }),
+        linhas, botao: terms.length ? t('Fechar e apagar') : t('Apagar'),
       })
       if (!sim) return false
     }
@@ -1685,10 +1722,12 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
         onPointerMove={(e) => { ultimoPonto.current = screenToFlowPosition({ x: e.clientX, y: e.clientY }) }}
         onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault() }} onDrop={soltarArquivos}
         colorMode={tema === 'dark' ? 'dark' : 'light'} minZoom={0.08} maxZoom={2}
-        // como no n8n: arrastar no fundo seleciona; a tela anda com scroll ou botão do meio; Ctrl + scroll dá zoom; Espaço alinha os selecionados
-        selectionOnDrag panOnDrag={[1]} panActivationKeyCode={null} panOnScroll selectionMode={SelectionMode.Partial}
-        multiSelectionKeyCode={['Shift', 'Control', 'Meta']}
-        deleteKeyCode={['Delete', 'Backspace']} proOptions={{ hideAttribution: true }} defaultEdgeOptions={{ type: 'default' }} connectionLineStyle={{ strokeWidth: 2 }}
+        // como no n8n: arrastar no fundo seleciona; a tela anda com scroll (ou dá zoom, em Configurações > Canvas) ou botão do meio; Ctrl + scroll dá zoom; Espaço alinha os selecionados
+        selectionOnDrag panOnDrag={[1]} panActivationKeyCode={null} panOnScroll={prefCanvas.roda === 'mover'} selectionMode={SelectionMode.Partial}
+        multiSelectionKeyCode={['Shift', 'Control', 'Meta']} snapToGrid={prefCanvas.grade} snapGrid={[GRADE, GRADE]}
+        onMoveEnd={(_, vista) => gravarPreferencia('canvas-vista', vista)}
+        // o Delete sai do mapa de atalhos (tecla() lá em cima chama o deleteElements)
+        deleteKeyCode={null} proOptions={{ hideAttribution: true }} defaultEdgeOptions={{ type: 'default' }} connectionLineStyle={{ strokeWidth: 2 }}
       >
         {ferramenta !== 'mover' && (
           <Desenhar ferramenta={ferramenta} cor={cor} espessura={estilo.espessura} opacidade={estilo.opacidade}
@@ -1698,32 +1737,34 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
               if (tipo !== 'desenho') setFerramenta('mover')
             }} />
         )}
-        <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} />
+        {prefCanvas.fundo !== 'liso' && (prefCanvas.fundo === 'grade'
+          ? <Background variant={BackgroundVariant.Lines} gap={GRADE} color="color-mix(in oklab, var(--foreground) 8%, transparent)" />
+          : <Background variant={BackgroundVariant.Dots} gap={GRADE} size={1.2} />)}
         <Controls showInteractive={false} position="bottom-left" />
-        <MiniMap pannable zoomable position="bottom-right" className="!bg-card" nodeColor={(n) => {
+        {prefCanvas.minimapa && <MiniMap pannable zoomable position="bottom-right" className="!bg-card" nodeColor={(n) => {
           if (n.type === 'terminal') return corDoTerminal((n.data as DadosTerminal).t)
           if (n.type === 'sessao') return AGENTES[(n.data as DadosSessao).s.agente].cor
           if (n.type === 'widget') return COR_WIDGET[(n.data as DadosNoWidget).w.tipo]
           if (n.id.startsWith('f:')) return (n.data as DadosForma).f.cor || 'var(--muted-foreground)'
           if (n.type === 'nota' || n.type === 'checklist') return (n.data as DadosBloco).b.cor || COR[n.type]
           return COR[n.type as keyof typeof COR] || COR.sessao
-        }} />
+        }} />}
         {/* ilha embaixo, como no Figma: ferramentas de desenho, cor e o que abre no canvas */}
         <Panel position="bottom-center" className="!mb-4 flex max-w-[calc(100%-2rem)] flex-col items-center gap-2">
           {(pincel || textoAjuste) && <Ajustes pincel={pincel} texto={textoAjuste} aoMudar={ajustar} />}
           <div className={cn(ILHA, 'flex flex-wrap items-center justify-center gap-0.5')}>
-          {FERRAMENTAS.map(({ id, rotulo, tecla, Icone }) => (
-            <Button key={id} size="icon" variant="ghost" title={`${rotulo} (${tecla})`} aria-pressed={ferramenta === id} onClick={() => setFerramenta(id)}
+          {FERRAMENTAS.map(({ id, rotulo, Icone }) => (
+            <Button key={id} size="icon" variant="ghost" title={`${rotulo} (${teclas[id]})`} aria-label={rotulo} aria-pressed={ferramenta === id} onClick={() => setFerramenta(id)}
               className={cn('size-8 rounded-lg', ferramenta === id && 'bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground')}>
               <Icone className="size-4" />
             </Button>
           ))}
-          <Button size="icon" variant="ghost" className="size-8 rounded-lg" title="Imagem (I) · ou cole com Ctrl+V, ou arraste o arquivo para o quadro" onClick={() => seletorDeImagem.current?.click()}>
+          <Button size="icon" variant="ghost" className="size-8 rounded-lg" title={t('Imagem ({tecla}) · ou cole com Ctrl+V, ou arraste o arquivo para o quadro', { tecla: teclas.imagem })} onClick={() => seletorDeImagem.current?.click()}>
             <ImagePlus className="size-4" />
           </Button>
           <Popover>
             <PopoverTrigger asChild>
-              <Button size="icon" variant="ghost" className="size-8 rounded-lg" title="Cor (vale para o que você desenhar e para as formas selecionadas)">
+              <Button size="icon" variant="ghost" className="size-8 rounded-lg" title={t('Cor (vale para o que você desenhar e para as formas selecionadas)')}>
                 <span className="size-4 rounded-full border border-border" style={{ background: cor }} />
               </Button>
             </PopoverTrigger>
@@ -1735,17 +1776,17 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
             </PopoverContent>
           </Popover>
           <span className="mx-1 h-5 w-px bg-border" />
-          <FormTerminal pastas={pastas} pastaPadrao={pastaPadrao} aoCriar={async (n) => { await criarTerminal(n) }} />
+          <FormTerminal pastas={pastas} pastaPadrao={pastaPadrao} tipoPadrao={ajustesAgentes?.padrao ?? 'claude'} modoPadrao={ajustesAgentes?.permissoes ?? 'default'} aoCriar={async (n) => { await criarTerminal(n) }} />
           <FormLider pastas={pastas} pastaPadrao={pastaPadrao} aberto={liderAberto} setAberto={setLiderAberto} />
-          <Button size="icon" variant="ghost" className="size-8 rounded-lg" title="Nota (com um terminal selecionado, já nasce ligada a ele)" onClick={() => void criarBloco('nota', undefined, terminalSelecionado()).catch(() => {})}><StickyNote className="size-4" style={{ color: COR.nota }} /></Button>
-          <Button size="icon" variant="ghost" className="size-8 rounded-lg" title="Checklist (com um terminal selecionado, já nasce ligada a ele)" onClick={() => void criarBloco('checklist', undefined, terminalSelecionado()).catch(() => {})}><ListChecks className="size-4" style={{ color: COR.checklist }} /></Button>
-          <Button size="icon" variant="ghost" className="size-8 rounded-lg" title="Janela do Git" onClick={() => void criarTerminal({ tipo: 'git', cwd: pastaPadrao, titulo: 'Git' }).catch(() => {})}><GitBranch className="size-4" style={{ color: COR.git }} /></Button>
+          <Button size="icon" variant="ghost" className="size-8 rounded-lg" title={t('Nota (com um terminal selecionado, já nasce ligada a ele)')} onClick={() => void criarBloco('nota', undefined, terminalSelecionado()).catch(() => {})}><StickyNote className="size-4" style={{ color: COR.nota }} /></Button>
+          <Button size="icon" variant="ghost" className="size-8 rounded-lg" title={t('Checklist (com um terminal selecionado, já nasce ligada a ele)')} onClick={() => void criarBloco('checklist', undefined, terminalSelecionado()).catch(() => {})}><ListChecks className="size-4" style={{ color: COR.checklist }} /></Button>
+          <Button size="icon" variant="ghost" className="size-8 rounded-lg" title={t('Janela do Git')} onClick={() => void criarTerminal({ tipo: 'git', cwd: pastaPadrao, titulo: 'Git' }).catch(() => {})}><GitBranch className="size-4" style={{ color: COR.git }} /></Button>
           <span className="mx-1 h-5 w-px bg-border" />
-          <Button size="sm" variant="ghost" className="h-8 gap-1.5 rounded-lg px-2.5" title="Organizar: um frame por agente, com ele no meio e as notas, checklists, Git, widgets, vídeos e páginas dele em volta; o resto numa fila embaixo (Ctrl+Z desfaz)" onClick={() => void organizar()}>
-            <LayoutDashboard className="size-4" />Organizar
+          <Button size="sm" variant="ghost" className="h-8 gap-1.5 rounded-lg px-2.5" title={t('Organizar: um frame por agente, com ele no meio e as notas, checklists, Git, widgets, vídeos e páginas dele em volta; o resto numa fila embaixo (Ctrl+Z desfaz)')} onClick={() => void organizar()}>
+            <LayoutDashboard className="size-4" />{t('Organizar')}
           </Button>
-          <IrAteAgente nos={nos} aoIr={(id) => { ultimoAgente.current = id; irAte(id) }} />
-          <Button size="icon" variant="ghost" className="size-8 rounded-lg text-muted-foreground" onClick={alternarFora} title={mostrarFora ? 'Esconder as sessões abertas fora do canvas' : 'Mostrar as sessões abertas fora do canvas (só leitura)'}>
+          <IrAteAgente nos={nos} teclas={teclas} aoIr={(id) => { ultimoAgente.current = id; irAte(id) }} />
+          <Button size="icon" variant="ghost" className="size-8 rounded-lg text-muted-foreground" onClick={alternarFora} title={mostrarFora ? t('Esconder as sessões abertas fora do canvas') : t('Mostrar as sessões abertas fora do canvas (só leitura)')}>
             {mostrarFora ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
           </Button>
           <input ref={seletorDeImagem} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden
@@ -1755,19 +1796,19 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar }: Pro
         {aviso && <Panel position="top-center" className="!mt-3 rounded-lg border border-border bg-popover px-3 py-1.5 text-xs text-popover-foreground shadow-lg">{aviso}</Panel>}
         <Panel position="top-right">
           <div className="group relative">
-            <span className="grid size-8 cursor-help place-items-center rounded-lg border border-border/60 bg-card/90 text-muted-foreground backdrop-blur hover:text-foreground" aria-label="Legenda das cores">
+            <span className="grid size-8 cursor-help place-items-center rounded-lg border border-border/60 bg-card/90 text-muted-foreground backdrop-blur hover:text-foreground" aria-label={t('Legenda das cores')}>
               <Info className="size-4" />
             </span>
             <div className="pointer-events-none absolute top-10 right-0 hidden w-44 gap-1.5 rounded-lg border border-border bg-popover p-3 text-xs shadow-xl group-hover:grid">
-              <p className="text-[11px] text-muted-foreground">Cores do canvas</p>
+              <p className="text-[11px] text-muted-foreground">{t('Cores do canvas')}</p>
               {LEGENDA.map(([r, cor, Icone]) => <span key={r} className="flex items-center gap-2"><Icone className="size-3.5" style={{ color: cor }} />{r}</span>)}
-              <p className="pt-1 text-[10px] text-muted-foreground">Botão direito no canvas, nos nós e nas ligações mostra as opções.</p>
+              <p className="pt-1 text-[10px] text-muted-foreground">{t('Botão direito no canvas, nos nós e nas ligações mostra as opções.')}</p>
             </div>
           </div>
         </Panel>
         {nos.length === 0 && (
           <Panel position="top-center" className="mt-24 max-w-sm rounded-xl border border-dashed border-border bg-card/80 p-5 text-center text-sm text-muted-foreground backdrop-blur">
-            Use a barra embaixo ou o botão direito no canvas para abrir um terminal (Claude, Codex, PowerShell ou Git), uma nota, uma checklist ou desenhar. Ctrl+V cola imagem ou texto.
+            {t('Use a barra embaixo ou o botão direito no canvas para abrir um terminal (Claude, Codex, PowerShell ou Git), uma nota, uma checklist ou desenhar. Ctrl+V cola imagem ou texto.')}
           </Panel>
         )}
       </ReactFlow>

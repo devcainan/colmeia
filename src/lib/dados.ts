@@ -28,6 +28,7 @@ export async function enviar<T = unknown>(metodo: string, rota: string, corpo?: 
     body: corpo ? JSON.stringify(corpo) : undefined,
   })
   const j = await r.json().catch(() => ({}))
+  // shortcut: o erro vem do servidor em português e aparece assim em qualquer idioma da tela; traduzir no servidor se incomodar
   if (!r.ok) throw new Error(j.erro || `HTTP ${r.status}`)
   return j as T
 }
@@ -41,7 +42,7 @@ export function useAgentes() {
     const es = new EventSource(api('/api/eventos'))
     es.onmessage = (e) => {
       const r: Retrato = JSON.parse(e.data)
-      definirCotacao(r.cotacao?.valor)
+      definirCotacao(r.cotacao?.valor, r.ajustes?.custo.moeda, r.cotacao?.euro)
       setDados(r)
       setConectado(true)
       setSemChave(false)

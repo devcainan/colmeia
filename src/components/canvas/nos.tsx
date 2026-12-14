@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Bot, Check, Circle, CircleCheck, CircleDot, Externa
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { t, useLingua } from '@/lib/idioma'
 import { api, enviar, useTique } from '@/lib/dados'
 import { AGENTES, STATUS, corContexto, fmtPct, fmtReais, fmtTokens, haQuanto, mistura, nomeModelo, opaco, statusDaTarefa, tarefa } from '@/lib/formato'
 import type { AbaNota, Bloco, EstadoGit, EstadoItem, Forma, Posicao, Sessao, SubResumo, Terminal } from '@/lib/tipos'
@@ -36,7 +37,7 @@ function BotaoMigrar({ s }: { s: Sessao }) {
   const ir = async () => {
     if (!confirmar) { setConfirmar(true); return }
     setConfirmar(false)
-    setEstado('migrando…')
+    setEstado(t('migrando…'))
     try { await migrar(s.id); setEstado(null) } catch (e) { setEstado((e as Error).message) }
   }
   return (
@@ -45,8 +46,8 @@ function BotaoMigrar({ s }: { s: Sessao }) {
       <button onClick={(e) => { e.stopPropagation(); void ir() }} onDoubleClick={(e) => e.stopPropagation()}
         className={cn('ml-auto flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors',
           confirmar ? 'border-transparent bg-[var(--espera)] text-background' : 'border-border hover:bg-accent')}
-        title="Fecha a sessão de fora e continua a mesma conversa num terminal do canvas (se estava trabalhando, continua)">
-        <ArrowDown className="size-3 -rotate-90" />{confirmar ? 'Fechar a de fora e migrar?' : 'Migrar para o canvas'}
+        title={t('Fecha a sessão de fora e continua a mesma conversa num terminal do canvas (se estava trabalhando, continua)')}>
+        <ArrowDown className="size-3 -rotate-90" />{confirmar ? t('Fechar a de fora e migrar?') : t('Migrar para o canvas')}
       </button>
     </div>
   )
@@ -112,44 +113,44 @@ export function Titulo({ no, valor, aoSalvar, className }: { no: string; valor: 
 
 // ---------- terminal ----------
 
-function ComandoRapido({ t }: { t: Terminal }) {
+function ComandoRapido({ t: term }: { t: Terminal }) {
   const [texto, setTexto] = useState('')
   const [aviso, setAviso] = useState<string | null>(null)
-  const agente = t.tipo === 'claude' || t.tipo === 'codex'
+  const agente = term.tipo === 'claude' || term.tipo === 'codex'
   const mandar = async () => {
     const v = texto.trim()
     if (!v) return
     try {
-      const r = await enviar<{ resultado: string }>('POST', `/api/terminais/${t.id}/entrada`, { texto: v })
+      const r = await enviar<{ resultado: string }>('POST', `/api/terminais/${term.id}/entrada`, { texto: v })
       setTexto('')
       setAviso(r.resultado === 'entregue' ? null : r.resultado)
     } catch (e) { setAviso((e as Error).message) }
   }
   return (
     <form className="nodrag flex items-center gap-1.5 border-t border-border/60 px-2 py-1.5" onSubmit={(e) => { e.preventDefault(); void mandar() }}>
-      <input value={texto} onChange={(e) => setTexto(e.target.value)} disabled={!t.vivo}
-        placeholder={!t.vivo ? 'Terminal encerrado' : agente ? 'Mensagem para o agente…' : 'Comando…'}
+      <input value={texto} onChange={(e) => setTexto(e.target.value)} disabled={!term.vivo}
+        placeholder={!term.vivo ? t('Terminal encerrado') : agente ? t('Mensagem para o agente…') : t('Comando…')}
         className="h-7 min-w-0 flex-1 rounded-md bg-muted/50 px-2 font-mono text-xs outline-none focus:ring-1 focus:ring-ring" />
       {aviso && <span className="text-[10px] text-muted-foreground">{aviso}</span>}
-      <Button type="submit" size="icon" variant="ghost" className="size-7" disabled={!t.vivo || !texto.trim()} title="Enviar"><Send className="size-3.5" /></Button>
+      <Button type="submit" size="icon" variant="ghost" className="size-7" disabled={!term.vivo || !texto.trim()} title={t('Enviar')}><Send className="size-3.5" /></Button>
     </form>
   )
 }
 
 const COMANDOS_GIT: [string, string][] = [['status', 'git status -sb'], ['diff', 'git diff --stat'], ['log', 'git log --oneline -15'], ['fetch', 'git fetch --prune'], ['branches', 'git branch -vv']]
 
-function PainelGit({ t, g }: { t: Terminal; g: EstadoGit | null }) {
-  const digitar = (c: string) => void enviar('POST', `/api/terminais/${t.id}/entrada`, { texto: c }).catch(() => {})
-  if (!g) return <div className="border-b border-border/60 px-3 py-2 text-[11px] text-muted-foreground">Lendo o git…</div>
+function PainelGit({ t: term, g }: { t: Terminal; g: EstadoGit | null }) {
+  const digitar = (c: string) => void enviar('POST', `/api/terminais/${term.id}/entrada`, { texto: c }).catch(() => {})
+  if (!g) return <div className="border-b border-border/60 px-3 py-2 text-[11px] text-muted-foreground">{t('Lendo o git…')}</div>
   if (g.erro) return <div className="border-b border-border/60 px-3 py-2 text-[11px] text-destructive">{g.erro}</div>
   return (
     <div className="nodrag nowheel grid gap-2 border-b border-border/60 px-3 py-2 text-[11px]">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="font-mono font-medium" style={{ color: COR.git }}>{g.branch}</span>
         {g.remoto && <span className="font-mono text-muted-foreground">→ {g.remoto}</span>}
-        <span className={cn('flex items-center gap-0.5', g.frente ? 'text-foreground' : 'text-muted-foreground')} title="Commits para enviar"><ArrowUp className="size-3" />{g.frente}</span>
-        <span className={cn('flex items-center gap-0.5', g.atras ? 'text-[var(--espera)]' : 'text-muted-foreground')} title="Commits para baixar"><ArrowDown className="size-3" />{g.atras}</span>
-        <span style={{ color: g.totalAlterados ? 'var(--espera)' : 'var(--ok)' }}>{g.totalAlterados ? `${g.totalAlterados} alterados` : 'árvore limpa'}</span>
+        <span className={cn('flex items-center gap-0.5', g.frente ? 'text-foreground' : 'text-muted-foreground')} title={t('Commits para enviar')}><ArrowUp className="size-3" />{g.frente}</span>
+        <span className={cn('flex items-center gap-0.5', g.atras ? 'text-[var(--espera)]' : 'text-muted-foreground')} title={t('Commits para baixar')}><ArrowDown className="size-3" />{g.atras}</span>
+        <span style={{ color: g.totalAlterados ? 'var(--espera)' : 'var(--ok)' }}>{g.totalAlterados ? t('{n} alterados', { n: g.totalAlterados }) : t('árvore limpa')}</span>
       </div>
       {!!g.alterados?.length && (
         <ul className="grid max-h-20 overflow-y-auto font-mono">
@@ -165,7 +166,7 @@ function PainelGit({ t, g }: { t: Terminal; g: EstadoGit | null }) {
       </ul>
       <div className="flex flex-wrap gap-1">
         {COMANDOS_GIT.map(([r, c]) => (
-          <button key={r} disabled={!t.vivo} onClick={() => digitar(c)} className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] hover:bg-accent disabled:opacity-40" title={c}>{r}</button>
+          <button key={r} disabled={!term.vivo} onClick={() => digitar(c)} className="rounded border border-border px-1.5 py-0.5 font-mono text-[10px] hover:bg-accent disabled:opacity-40" title={c}>{r}</button>
         ))}
       </div>
     </div>
@@ -173,18 +174,19 @@ function PainelGit({ t, g }: { t: Terminal; g: EstadoGit | null }) {
 }
 
 export const NoTerminal = memo(function NoTerminal({ id, data, selected }: NodeProps<Node<DadosTerminal>>) {
-  const { t, sessao, git } = data
+  useLingua()
+  const { t: term, sessao, git } = data
   const { ampliar } = useContext(Acoes)
-  const cor = corDoTerminal(t)
-  const Icone = iconeDoTerminal(t)
-  const st = ST[t.status]
-  const pct = t.contexto ? (t.contexto / JANELA_CLAUDE) * 100 : 0
+  const cor = corDoTerminal(term)
+  const Icone = iconeDoTerminal(term)
+  const st = ST[term.status]
+  const pct = term.contexto ? (term.contexto / JANELA_CLAUDE) * 100 : 0
   const lista = sessao?.checklist || []
   const validar = lista.filter((x) => statusDaTarefa(x) === 'validar')
   const acop = useAcoplamento(id)
 
   return (
-    <div {...acop.props} className={cn('flex h-full w-full flex-col overflow-hidden rounded-xl border-2 bg-card shadow-lg', selected && 'shadow-2xl', t.status === 'trabalhando' && 'borda-viva')}
+    <div {...acop.props} className={cn('flex h-full w-full flex-col overflow-hidden rounded-xl border-2 bg-card shadow-lg', selected && 'shadow-2xl', term.status === 'trabalhando' && 'borda-viva')}
       style={{ borderColor: mistura(cor, selected ? 90 : 55) }}>
       <Encaixe ativo={acop.ativo} />
       <Redimensionar id={id} visivel={selected} sempre minW={380} minH={280} />
@@ -193,38 +195,38 @@ export const NoTerminal = memo(function NoTerminal({ id, data, selected }: NodeP
       <Baixo cor={cor} />
       <header className="alca flex cursor-grab items-center gap-2 px-3 py-2 active:cursor-grabbing" style={{ background: mistura(cor, 14) }}>
         <span className="grid size-6 shrink-0 place-items-center rounded-md" style={{ background: mistura(cor, 25), color: cor }}><Icone className="size-3.5" /></span>
-        <Titulo no={id} valor={nomeDoTerminal(t, sessao)} className="text-xs font-medium"
-          aoSalvar={(v) => void enviar('PATCH', `/api/terminais/${t.id}`, { titulo: v }).catch(() => {})} />
-        {t.handoff && <span className="rounded px-1.5 text-[10px]" style={{ background: mistura('var(--espera)', 20), color: 'var(--espera)' }}>passando contexto…</span>}
-        {t.chat > 1 && <span className="font-mono text-[10px] text-muted-foreground">chat {t.chat}</span>}
-        {t.avisos > 0 && <span className="text-[10px] text-muted-foreground">{t.avisos} na fila</span>}
-        {t.tipo === 'claude' && t.contexto > 0 && (
-          <span className="font-mono text-[10px]" style={{ color: corContexto(pct) }} title={`${Math.round(t.contexto / 1000)} mil tokens de contexto`}>ctx {fmtPct(pct)}</span>
+        <Titulo no={id} valor={nomeDoTerminal(term, sessao)} className="text-xs font-medium"
+          aoSalvar={(v) => void enviar('PATCH', `/api/terminais/${term.id}`, { titulo: v }).catch(() => {})} />
+        {term.handoff && <span className="rounded px-1.5 text-[10px]" style={{ background: mistura('var(--espera)', 20), color: 'var(--espera)' }}>{t('passando contexto…')}</span>}
+        {term.chat > 1 && <span className="font-mono text-[10px] text-muted-foreground">chat {term.chat}</span>}
+        {term.avisos > 0 && <span className="text-[10px] text-muted-foreground">{t('{n} na fila', { n: term.avisos })}</span>}
+        {term.tipo === 'claude' && term.contexto > 0 && (
+          <span className="font-mono text-[10px]" style={{ color: corContexto(pct) }} title={t('{n} mil tokens de contexto', { n: Math.round(term.contexto / 1000) })}>ctx {fmtPct(pct)}</span>
         )}
-        <span className="flex items-center gap-1 text-[10px]" style={{ color: st.cor }}><Ponto cor={st.cor} vivo={t.status === 'trabalhando'} />{st.rotulo}</span>
+        <span className="flex items-center gap-1 text-[10px]" style={{ color: st.cor }}><Ponto cor={st.cor} vivo={term.status === 'trabalhando'} />{st.rotulo}</span>
         <span className="nodrag flex items-center">
-          {!t.vivo && (
-            <Button variant="ghost" size="icon" className="size-6" title={t.tipo === 'claude' && t.sessao ? 'Retomar a conversa' : 'Abrir de novo'}
-              onClick={() => void enviar('POST', `/api/terminais/${t.id}/reabrir`).catch(() => {})}><RotateCcw className="size-3.5" /></Button>
+          {!term.vivo && (
+            <Button variant="ghost" size="icon" className="size-6" title={term.tipo === 'claude' && term.sessao ? t('Retomar a conversa') : t('Abrir de novo')}
+              onClick={() => void enviar('POST', `/api/terminais/${term.id}/reabrir`).catch(() => {})}><RotateCcw className="size-3.5" /></Button>
           )}
-          <Button variant="ghost" size="icon" className="size-6" title="Ampliar" onClick={() => ampliar(t.id)}><Maximize2 className="size-3.5" /></Button>
+          <Button variant="ghost" size="icon" className="size-6" title={t('Ampliar')} onClick={() => ampliar(term.id)}><Maximize2 className="size-3.5" /></Button>
         </span>
       </header>
-      {t.tipo === 'git' && <PainelGit t={t} g={git} />}
-      <TerminalXterm id={t.id} className="nodrag nowheel nopan min-h-0 flex-1 bg-[#0c0c10] px-1.5 pt-1" />
+      {term.tipo === 'git' && <PainelGit t={term} g={git} />}
+      <TerminalXterm id={term.id} className="nodrag nowheel nopan min-h-0 flex-1 bg-[#0c0c10] px-1.5 pt-1" />
       {/* Claude e Codex: só o chat do próprio terminal; o campo extra fica para PowerShell e Git */}
-      {(t.tipo === 'shell' || t.tipo === 'git' || t.tipo === 'putty') && <ComandoRapido t={t} />}
+      {(term.tipo === 'shell' || term.tipo === 'git' || term.tipo === 'putty') && <ComandoRapido t={term} />}
       {lista.length > 0 && (
         <footer className="nodrag nowheel grid max-h-36 gap-1.5 overflow-y-auto border-t border-border/60 px-3 py-2">
           <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-            <ListChecks className="size-3" /><span className="flex-1">Checklist do agente</span>
+            <ListChecks className="size-3" /><span className="flex-1">{t('Checklist do agente')}</span>
             <span className="font-mono">{lista.filter((x) => x.status === 'completed').length}/{lista.length}</span>
           </div>
           <ProgressoChecklist fixa itens={lista} />
           {validar.map((x) => (
             <div key={x.id} className="grid gap-1.5 rounded-md p-2" style={{ background: mistura(tarefa('validar').cor, 12) }}>
               <p className="text-xs">{x.titulo}</p>
-              <Validar terminal={t.id} titulo={x.titulo} />
+              <Validar terminal={term.id} titulo={x.titulo} />
             </div>
           ))}
         </footer>
@@ -236,6 +238,7 @@ export const NoTerminal = memo(function NoTerminal({ id, data, selected }: NodeP
 // ---------- sessão de fora e subagente ----------
 
 export const NoSessao = memo(function NoSessao({ id, data }: NodeProps<Node<DadosSessao>>) {
+  useLingua()
   const { s } = data
   const { abrirSessao } = useContext(Acoes)
   const cor = AGENTES[s.agente].cor
@@ -257,13 +260,13 @@ export const NoSessao = memo(function NoSessao({ id, data }: NodeProps<Node<Dado
         <span className="flex items-center gap-1 text-[10px]" style={{ color: st.cor }}><Ponto cor={st.cor} vivo={s.status === 'trabalhando'} />{st.rotulo}</span>
       </div>
       <p className="truncate text-[11px] text-muted-foreground">{s.projeto}{s.fazendo ? ` · ${s.fazendo.texto}` : ''}</p>
-      <div className="h-1 overflow-hidden rounded-full bg-muted" title={`contexto ${fmtPct(pct)}`}>
+      <div className="h-1 overflow-hidden rounded-full bg-muted" title={t('contexto {pct}', { pct: fmtPct(pct) })}>
         <div className="h-full rounded-full" style={{ width: `${Math.min(pct, 100)}%`, background: corContexto(pct) }} />
       </div>
       {s.checklist.length > 0 && <ProgressoChecklist fixa itens={s.checklist} />}
       <p className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-        {ativos > 0 && <><Network className="size-3" style={{ color: COR.subagente }} />{ativos} subagente{ativos > 1 ? 's' : ''} · </>}
-        Aberta fora do canvas · duplo clique para detalhes
+        {ativos > 0 && <><Network className="size-3" style={{ color: COR.subagente }} />{ativos === 1 ? t('1 subagente') : t('{n} subagentes', { n: ativos })} · </>}
+        {t('Aberta fora do canvas · duplo clique para detalhes')}
       </p>
       <BotaoMigrar s={s} />
     </div>
@@ -282,6 +285,7 @@ const fmtTempo = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000));
 
 /** Pílula pendurada no agente: anel em volta do ícone (gira enquanto trabalha), título e tempo; o resto aparece no hover. */
 export const NoSubagente = memo(function NoSubagente({ data }: NodeProps<Node<DadosSub>>) {
+  useLingua()
   const { sub, sessao, agente } = data
   const { abrirSessao } = useContext(Acoes)
   const agora = useTique(1000)
@@ -292,15 +296,15 @@ export const NoSubagente = memo(function NoSubagente({ data }: NodeProps<Node<Da
   const cor = fim ? 'var(--ok)' : tipo.cor
   const anel = st === 'espera' ? 'var(--espera)' : st === 'parada' ? 'var(--fechada)' : 'var(--ok)'
   const tempo = sub.inicio ? fmtTempo((st === 'trabalhando' ? agora : sub.ultima || agora) - sub.inicio) : null
-  const titulo = sub.titulo || sub.nome || 'subagente'
-  const linha = st === 'espera' ? <span style={{ color: 'var(--espera)' }}>esperando {/permiss/i.test(sub.esperando || '') ? 'permissão' : 'resposta'}</span>
+  const titulo = sub.titulo || sub.nome || t('subagente')
+  const linha = st === 'espera' ? <span style={{ color: 'var(--espera)' }}>{/permiss/i.test(sub.esperando || '') ? t('esperando permissão') : t('esperando resposta')}</span>
     : st === 'trabalhando' ? [tempo, sub.total && fmtTokens(sub.total)].filter(Boolean).join(' · ')
-    : st === 'parada' ? (sessao ? 'sessão parada' : `parado ${haQuanto(sub.ultima, agora)}`) : null
+    : st === 'parada' ? (sessao ? t('sessão parada') : t('parado {quando}', { quando: haQuanto(sub.ultima, agora) })) : null
   const agoraTxt = st === 'trabalhando' ? sub.fazendo : null
   const detalhes = ([
-    [sessao ? 'Agente · modelo' : 'Tipo · modelo', [sessao ? `${AGENTES[agente].rotulo} (sessão de fora)` : sub.nome || 'subagente', sub.modelo && nomeModelo(sub.modelo)].filter(Boolean).join(' · ')],
-    ['Tempo · tokens', `${tempo || '-'} · ${fmtTokens(sub.total)}`],
-    ['Custo', fmtReais(sub.custo)],
+    [sessao ? t('Agente · modelo') : t('Tipo · modelo'), [sessao ? t('{agente} (sessão de fora)', { agente: AGENTES[agente].rotulo }) : sub.nome || t('subagente'), sub.modelo && nomeModelo(sub.modelo)].filter(Boolean).join(' · ')],
+    [t('Tempo · tokens'), `${tempo || '-'} · ${fmtTokens(sub.total)}`],
+    [t('Custo'), fmtReais(sub.custo)],
   ].filter(Boolean) as [string, string][])
   return (
     <Tooltip>
@@ -324,9 +328,9 @@ export const NoSubagente = memo(function NoSubagente({ data }: NodeProps<Node<Da
       {/* texto longo quebra ou corta dentro do balão: sem o min-w-0 o valor não encolhia e vazava pela borda */}
       <TooltipContent side="bottom" sideOffset={8} className="grid w-80 grid-cols-[minmax(0,1fr)] gap-1.5 px-3.5 py-2.5 text-xs leading-snug">
         <p className="line-clamp-2 font-medium break-words">{titulo}</p>
-        {agoraTxt && <p className="line-clamp-3 break-words"><span className="opacity-75">Agora: </span>{agoraTxt}</p>}
+        {agoraTxt && <p className="line-clamp-3 break-words"><span className="opacity-75">{t('Agora:')} </span>{agoraTxt}</p>}
         {detalhes.map(([r, v]) => <div key={r} className="flex min-w-0 justify-between gap-4"><span className="shrink-0 opacity-75">{r}</span><span className="min-w-0 truncate text-right" title={v}>{v}</span></div>)}
-        <p className="mt-0.5 opacity-75">duplo clique: ver a conversa</p>
+        <p className="mt-0.5 opacity-75">{t('duplo clique: ver a conversa')}</p>
       </TooltipContent>
     </Tooltip>
   )
@@ -355,12 +359,12 @@ function BotaoEnviar({ b, ligados, rotulo }: { b: Bloco; ligados: number; rotulo
     try {
       const r = await enviar<{ resultados: { resultado: string }[] }>('POST', `/api/blocos/${b.id}/enviar`)
       const fila = r.resultados.filter((x) => x.resultado === 'na-fila').length
-      setAviso(fila ? `${r.resultados.length - fila} entregue, ${fila} na fila` : 'Entregue')
+      setAviso(fila ? t('{entregues} entregue, {fila} na fila', { entregues: r.resultados.length - fila, fila }) : t('Entregue'))
     } catch (e) { setAviso((e as Error).message) }
   }
   return (
     <div className="nodrag flex items-center gap-2 border-t border-border/60 px-3 py-1.5">
-      <span className="flex-1 truncate text-[10px] text-muted-foreground">{aviso || (ligados ? `Ligado a ${ligados} terminal${ligados > 1 ? 'is' : ''}` : 'Arraste de um ponto do lado até um terminal')}</span>
+      <span className="flex-1 truncate text-[10px] text-muted-foreground">{aviso || (ligados ? (ligados === 1 ? t('Ligado a 1 terminal') : t('Ligado a {n} terminais', { n: ligados })) : t('Arraste de um ponto do lado até um terminal'))}</span>
       <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[11px]" disabled={!ligados} onClick={() => void ir()}><Send className="size-3" />{rotulo}</Button>
     </div>
   )
@@ -403,7 +407,7 @@ function AbasDaNota({ cor, abas, ativa, escolher, nova, renomear, fechar }: {
             ) : <span className="truncate">{a.titulo}</span>}
             {abas.length > 1 && (
               <button onClick={(e) => { e.stopPropagation(); tentarFechar(a) }}
-                title={confirmar === a.id ? 'Clique de novo para fechar (o texto desta aba será apagado)' : 'Fechar aba'}
+                title={confirmar === a.id ? t('Clique de novo para fechar (o texto desta aba será apagado)') : t('Fechar aba')}
                 className={cn('rounded p-px', confirmar === a.id ? 'bg-destructive/20 text-destructive opacity-100' : 'opacity-0 hover:bg-accent group-hover:opacity-100', aqui && 'opacity-60')}>
                 <X className="size-2.5" />
               </button>
@@ -411,7 +415,7 @@ function AbasDaNota({ cor, abas, ativa, escolher, nova, renomear, fechar }: {
           </div>
         )
       })}
-      <button onClick={nova} title="Nova aba" className="mb-0.5 ml-0.5 grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
+      <button onClick={nova} title={t('Nova aba')} className="mb-0.5 ml-0.5 grid size-5 shrink-0 place-items-center rounded text-muted-foreground hover:bg-accent hover:text-foreground">
         <Plus className="size-3" />
       </button>
     </div>
@@ -419,6 +423,7 @@ function AbasDaNota({ cor, abas, ativa, escolher, nova, renomear, fechar }: {
 }
 
 export const NoNota = memo(function NoNota({ id, data, selected }: NodeProps<Node<DadosBloco>>) {
+  useLingua()
   const { b, ligados } = data
   const [abas, setAbas] = useState(() => abasDe(b))
   const escrevendo = useRef(false)
@@ -465,9 +470,9 @@ export const NoNota = memo(function NoNota({ id, data, selected }: NodeProps<Nod
       <AbasDaNota cor={cor} abas={abas} ativa={atual.id} escolher={escolher} nova={nova} fechar={fechar}
         renomear={(aid, titulo) => gravar(abas.map((a) => (a.id === aid ? { ...a, titulo } : a)), true)} />
       <textarea key={atual.id} value={atual.texto} onChange={(e) => gravar(abas.map((a) => (a.id === atual.id ? { ...a, texto: e.target.value } : a)))}
-        placeholder="Escreva a nota. Ligue a um terminal e use Enviar para o agente receber (vão todas as abas)."
+        placeholder={t('Escreva a nota. Ligue a um terminal e use Enviar para o agente receber (vão todas as abas).')}
         className="nodrag nowheel min-h-0 flex-1 resize-none bg-transparent px-3 py-2 text-xs leading-relaxed outline-none placeholder:text-muted-foreground/70" />
-      <BotaoEnviar b={b} ligados={ligados} rotulo="Enviar" />
+      <BotaoEnviar b={b} ligados={ligados} rotulo={t('Enviar')} />
       <Lados cor={cor} />
     </div>
   )
@@ -478,6 +483,7 @@ const COR_ITEM: Record<EstadoItem, string> = { andamento: 'var(--ev-pedido)', pe
 const ORDEM_ITEM: Record<EstadoItem, number> = { andamento: 0, pendente: 1, feito: 2 }
 
 export const NoChecklist = memo(function NoChecklist({ id, data, selected }: NodeProps<Node<DadosBloco>>) {
+  useLingua()
   const { b, ligados } = data
   const [novo, setNovo] = useState('')
   const itens = [...b.itens].sort((x, y) => ORDEM_ITEM[x.estado] - ORDEM_ITEM[y.estado] || x.id - y.id)
@@ -504,23 +510,23 @@ export const NoChecklist = memo(function NoChecklist({ id, data, selected }: Nod
           const Icone = ICONE_ITEM[i.estado]
           return (
             <li key={i.id} className="group flex items-start gap-2 rounded px-1 py-1 text-xs hover:bg-accent/50">
-              <button onClick={() => alternar(i)} className="mt-px" title={i.estado === 'feito' ? 'Desmarcar' : 'Marcar como feito'}>
+              <button onClick={() => alternar(i)} className="mt-px" title={i.estado === 'feito' ? t('Desmarcar') : t('Marcar como feito')}>
                 <Icone className={cn('size-3.5', i.estado === 'andamento' && 'animate-pulse')} style={{ color: COR_ITEM[i.estado] }} />
               </button>
               <span className={cn('flex-1 leading-snug', i.estado === 'feito' && 'text-muted-foreground line-through decoration-muted-foreground/40')}>
                 <span className="mr-1 font-mono text-[10px] text-muted-foreground">{i.id}</span>{i.texto}
-                {i.por === 'agente' && i.estado !== 'pendente' && <span className="ml-1 text-[10px] text-muted-foreground">· agente</span>}
+                {i.por === 'agente' && i.estado !== 'pendente' && <span className="ml-1 text-[10px] text-muted-foreground">{t('· agente')}</span>}
               </span>
-              <button onClick={() => gravar(b.itens.filter((x) => x.id !== i.id))} className="opacity-0 group-hover:opacity-100" title="Remover"><X className="size-3 text-muted-foreground" /></button>
+              <button onClick={() => gravar(b.itens.filter((x) => x.id !== i.id))} className="opacity-0 group-hover:opacity-100" title={t('Remover')}><X className="size-3 text-muted-foreground" /></button>
             </li>
           )
         })}
       </ul>
       <form className="nodrag flex items-center gap-1 px-2 pb-1.5" onSubmit={(e) => { e.preventDefault(); adicionar() }}>
-        <input value={novo} onChange={(e) => setNovo(e.target.value)} placeholder="Novo item…" className="h-7 min-w-0 flex-1 rounded-md bg-muted/50 px-2 text-xs outline-none focus:ring-1 focus:ring-ring" />
+        <input value={novo} onChange={(e) => setNovo(e.target.value)} placeholder={t('Novo item…')} className="h-7 min-w-0 flex-1 rounded-md bg-muted/50 px-2 text-xs outline-none focus:ring-1 focus:ring-ring" />
         <Button type="submit" size="icon" variant="ghost" className="size-7" disabled={!novo.trim()}><Plus className="size-3.5" /></Button>
       </form>
-      <BotaoEnviar b={b} ligados={ligados} rotulo="Executar" />
+      <BotaoEnviar b={b} ligados={ligados} rotulo={t('Executar')} />
       <Lados cor={cor} />
     </div>
   )
@@ -565,15 +571,16 @@ const TAMANHO_TEXTO = 18
 
 /** Fontes do texto: as do app e as que já vêm no Windows (sem baixar nada; noutro sistema cai na genérica do fim). */
 export const FONTES: { id: string; nome: string; css: string }[] = [
-  { id: 'sans', nome: 'Padrão', css: 'var(--font-sans)' },
-  { id: 'serif', nome: 'Serifa', css: "Georgia, 'Times New Roman', serif" },
-  { id: 'mono', nome: 'Código', css: 'var(--font-mono)' },
-  { id: 'mao', nome: 'Manuscrita', css: "'Segoe Print', 'Comic Sans MS', cursive" },
-  { id: 'destaque', nome: 'Destaque', css: "Impact, 'Arial Black', sans-serif" },
+  { id: 'sans', get nome() { return t('Padrão') }, css: 'var(--font-sans)' },
+  { id: 'serif', get nome() { return t('Serifa') }, css: "Georgia, 'Times New Roman', serif" },
+  { id: 'mono', get nome() { return t('Código') }, css: 'var(--font-mono)' },
+  { id: 'mao', get nome() { return t('Manuscrita') }, css: "'Segoe Print', 'Comic Sans MS', cursive" },
+  { id: 'destaque', get nome() { return t('Destaque') }, css: "Impact, 'Arial Black', sans-serif" },
 ]
 export const cssDaFonte = (id?: string) => (FONTES.find((x) => x.id === id) ?? FONTES[0]).css
 
 export const NoTexto = memo(function NoTexto({ id, data, selected }: NodeProps<Node<DadosForma>>) {
+  useLingua()
   const { f } = data
   const { editando, setEditando } = useContext(Acoes)
   const [texto, mudar] = useRascunho(f.texto, (v) => editarForma(f, { texto: v }))
@@ -592,7 +599,7 @@ export const NoTexto = memo(function NoTexto({ id, data, selected }: NodeProps<N
           className="nodrag nowheel h-full w-full resize-none overflow-hidden bg-transparent outline outline-1 outline-ring" style={estilo} />
       ) : (
         <div className="h-full w-full overflow-hidden whitespace-pre-wrap break-words" style={estilo}>
-          {texto || <span className="text-muted-foreground">Texto</span>}
+          {texto || <span className="text-muted-foreground">{t('Texto')}</span>}
         </div>
       )}
     </div>
@@ -615,13 +622,14 @@ const COR_VIDEO = 'var(--ev-plano)'
 
 /** Vídeo que um agente mostrou no canvas (MCP mostrar_video) ou que foi solto no quadro. "Escolher esta versão" avisa o terminal ligado. */
 export const NoVideo = memo(function NoVideo({ id, data, selected }: NodeProps<Node<DadosForma>>) {
+  useLingua()
   const { f } = data
   const { escolherVideo } = useContext(Acoes)
   const [aviso, setAviso] = useState<string | null>(null)
   useEffect(() => { if (!aviso) return; const x = setTimeout(() => setAviso(null), 4000); return () => clearTimeout(x) }, [aviso])
   // a versão é temporária: escolhida, o agente recebe e as versões do grupo saem do canvas
   const escolher = async () => {
-    setAviso('Enviando a escolha…')
+    setAviso(t('Enviando a escolha…'))
     try { await escolherVideo(f) } catch (e) { setAviso((e as Error).message) }
   }
   return (
@@ -629,14 +637,14 @@ export const NoVideo = memo(function NoVideo({ id, data, selected }: NodeProps<N
       <Redimensionar id={id} visivel={selected} sempre minW={180} minH={160} />
       <header className="alca flex cursor-grab items-center gap-2 px-3 py-1.5" style={{ background: mistura(COR_VIDEO, 14) }}>
         <Film className="size-3.5 shrink-0" style={{ color: COR_VIDEO }} />
-        <Titulo no={id} valor={f.texto || 'Vídeo'} className="text-xs font-medium" aoSalvar={(v) => editarForma(f, { texto: v || 'Vídeo' })} />
-        {f.url && <a href={api(f.url)} target="_blank" rel="noreferrer" className="nodrag text-muted-foreground hover:text-foreground" title="Abrir em outra aba"><ExternalLink className="size-3.5" /></a>}
+        <Titulo no={id} valor={f.texto || t('Vídeo')} className="text-xs font-medium" aoSalvar={(v) => editarForma(f, { texto: v || 'Vídeo' })} />
+        {f.url && <a href={api(f.url)} target="_blank" rel="noreferrer" className="nodrag text-muted-foreground hover:text-foreground" title={t('Abrir em outra aba')}><ExternalLink className="size-3.5" /></a>}
       </header>
       {f.url && <video src={api(f.url)} controls loop muted playsInline preload="metadata" className="nodrag nowheel min-h-0 w-full flex-1 bg-black object-contain" />}
       <div className="nodrag flex items-center gap-2 border-t border-border/60 px-3 py-1.5">
-        <span className="flex-1 truncate text-[10px] text-muted-foreground">{aviso || 'Assista e escolha a melhor'}</span>
+        <span className="flex-1 truncate text-[10px] text-muted-foreground">{aviso || t('Assista e escolha a melhor')}</span>
         <Button size="sm" variant="ghost" className="h-6 gap-1 px-2 text-[11px]" onClick={() => void escolher()}
-          title="Avisa o agente e tira do canvas as versões deste grupo (ex.: escolher a A2 tira da A1 à A5)"><Check className="size-3" />Escolher esta versão</Button>
+          title={t('Avisa o agente e tira do canvas as versões deste grupo (ex.: escolher a A2 tira da A1 à A5)')}><Check className="size-3" />{t('Escolher esta versão')}</Button>
       </div>
       <Lados cor={COR_VIDEO} />
     </div>
@@ -666,6 +674,7 @@ const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\])$/
  * (o iframe engole o mouse, então o arraste do canvas não pode passar por dentro dele).
  */
 export const NoPagina = memo(function NoPagina({ id, data, selected }: NodeProps<Node<DadosForma>>) {
+  useLingua()
   const { f } = data
   const [versao, setVersao] = useState(0)
   const [endereco, setEndereco] = useState(f.url || '')
@@ -683,21 +692,21 @@ export const NoPagina = memo(function NoPagina({ id, data, selected }: NodeProps
       <Redimensionar id={id} visivel={selected} sempre minW={320} minH={240} />
       <header className="alca flex cursor-grab items-center gap-2 px-3 py-1.5" style={{ background: mistura(COR_PAGINA, 14) }}>
         <Globe className="size-3.5 shrink-0" style={{ color: COR_PAGINA }} />
-        <span className="max-w-[40%] shrink-0"><Titulo no={id} valor={f.texto || 'Página'} className="text-xs font-medium" aoSalvar={(v) => editarForma(f, { texto: v || 'Página' })} /></span>
+        <span className="max-w-[40%] shrink-0"><Titulo no={id} valor={f.texto || t('Página')} className="text-xs font-medium" aoSalvar={(v) => editarForma(f, { texto: v || 'Página' })} /></span>
         <input value={endereco} onChange={(e) => setEndereco(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') ir(); if (e.key === 'Escape') setEndereco(f.url || '') }}
-          spellCheck={false} title="Endereço: digite e aperte Enter" className="nodrag min-w-0 flex-1 rounded-md border border-border/60 bg-background px-2 py-0.5 font-mono text-[11px] outline-none focus:ring-1 focus:ring-ring" />
-        <button type="button" onClick={() => setVersao((n) => n + 1)} className="nodrag text-muted-foreground hover:text-foreground" title="Recarregar a página"><RotateCw className="size-3.5" /></button>
-        {f.url && <a href={f.url} target="_blank" rel="noreferrer" className="nodrag text-muted-foreground hover:text-foreground" title="Abrir em outra aba"><ExternalLink className="size-3.5" /></a>}
+          spellCheck={false} title={t('Endereço: digite e aperte Enter')} className="nodrag min-w-0 flex-1 rounded-md border border-border/60 bg-background px-2 py-0.5 font-mono text-[11px] outline-none focus:ring-1 focus:ring-ring" />
+        <button type="button" onClick={() => setVersao((n) => n + 1)} className="nodrag text-muted-foreground hover:text-foreground" title={t('Recarregar a página')}><RotateCw className="size-3.5" /></button>
+        {f.url && <a href={f.url} target="_blank" rel="noreferrer" className="nodrag text-muted-foreground hover:text-foreground" title={t('Abrir em outra aba')}><ExternalLink className="size-3.5" /></a>}
       </header>
       <div className="relative min-h-0 flex-1 bg-white">
-        {f.url && <iframe key={`${f.url}#${versao}`} src={f.url} title={f.texto || 'Página'} className="nodrag nowheel nopan h-full w-full border-0" allow="clipboard-read; clipboard-write; fullscreen" />}
+        {f.url && <iframe key={`${f.url}#${versao}`} src={f.url} title={f.texto || t('Página')} className="nodrag nowheel nopan h-full w-full border-0" allow="clipboard-read; clipboard-write; fullscreen" />}
         {!selected && (
           <div className="absolute inset-0 flex items-end justify-center bg-transparent pb-3 opacity-0 transition-opacity hover:opacity-100">
-            <span className="flex items-center gap-1.5 rounded-full bg-foreground/80 px-3 py-1 text-[11px] text-background shadow"><MousePointerClick className="size-3.5" />Clique para usar a página</span>
+            <span className="flex items-center gap-1.5 rounded-full bg-foreground/80 px-3 py-1 text-[11px] text-background shadow"><MousePointerClick className="size-3.5" />{t('Clique para usar a página')}</span>
           </div>
         )}
       </div>
-      {local && <div className="border-t border-border/60 px-3 py-1 text-[10px] text-muted-foreground">Endereço local: só abre no navegador deste computador.</div>}
+      {local && <div className="border-t border-border/60 px-3 py-1 text-[10px] text-muted-foreground">{t('Endereço local: só abre no navegador deste computador.')}</div>}
       <Lados cor={COR_PAGINA} />
     </div>
   )

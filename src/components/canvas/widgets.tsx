@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { enviar, useTique } from '@/lib/dados'
 import { duracao, haQuanto, mistura } from '@/lib/formato'
+import { local, t, useLingua } from '@/lib/idioma'
 import type { DadosWidget, ExecucaoDeploy, Sessao, TipoWidget, Widget } from '@/lib/tipos'
 import { Validar } from '@/components/painel/Validar'
 import { Lados, Ponto, Redimensionar, Titulo } from './nos'
@@ -25,7 +26,8 @@ export const ICONE_WIDGET: Record<TipoWidget, Icone> = {
   validacoes: CircleAlert, deploy: Rocket, producao: IconeProducao, botoes: MousePointerClick, cronometro: Timer, calculadora: Calculator,
 }
 export const NOME_WIDGET: Record<TipoWidget, string> = {
-  validacoes: 'Validações', deploy: 'Deploy', producao: 'Produção no ar', botoes: 'Botões rápidos', cronometro: 'Cronômetro', calculadora: 'Calculadora',
+  get validacoes() { return t('Validações') }, deploy: 'Deploy', get producao() { return t('Produção no ar') },
+  get botoes() { return t('Botões rápidos') }, get cronometro() { return t('Cronômetro') }, get calculadora() { return t('Calculadora') },
 }
 export const TAM_WIDGET: Record<TipoWidget, { w: number; h: number }> = {
   validacoes: { w: 340, h: 320 }, deploy: { w: 380, h: 300 }, producao: { w: 300, h: 220 }, botoes: { w: 280, h: 220 }, cronometro: { w: 260, h: 190 },
@@ -55,7 +57,7 @@ function Casca({ id, w, selected, ajustes, children, direita }: {
         {direita}
         {ajustes && (
           <button className={cn('nodrag rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground', ajustando && 'bg-accent text-foreground')}
-            onClick={() => setAjustando((v) => !v)} title="Ajustar">
+            onClick={() => setAjustando((v) => !v)} title={t('Ajustar')}>
             <Settings2 className="size-3.5" />
           </button>
         )}
@@ -74,14 +76,14 @@ const WValidacoes = ({ id, d, selected }: { id: string; d: DadosNoWidget; select
   <Casca id={id} w={d.w} selected={selected}
     direita={d.validacoes.length > 0 && <span className="rounded-full px-1.5 text-[10px] font-medium text-background" style={{ background: 'var(--espera)' }}>{d.validacoes.length}</span>}>
     {d.validacoes.length === 0 ? (
-      <p className="grid h-full place-items-center p-4 text-center text-xs text-muted-foreground">Nada esperando você. Quando um agente marcar um item com [validar], ele aparece aqui.</p>
+      <p className="grid h-full place-items-center p-4 text-center text-xs text-muted-foreground">{t('Nada esperando você. Quando um agente marcar um item com [validar], ele aparece aqui.')}</p>
     ) : (
       <ul className="grid gap-2 p-3">
         {d.validacoes.map((v) => (
           <li key={v.id} className="grid gap-1.5 rounded-md p-2" style={{ background: mistura('var(--espera)', 12) }}>
             <p className="truncate text-[10px] text-muted-foreground">{v.sessao.titulo || v.sessao.nome || v.sessao.id.slice(0, 8)}</p>
             <p className="text-xs">{v.titulo.replace(/^\[validar\]\s*/i, '')}</p>
-            {v.terminal ? <Validar terminal={v.terminal} titulo={v.titulo} /> : <p className="text-[10px] text-muted-foreground">Sessão fora do canvas: responda no terminal dela.</p>}
+            {v.terminal ? <Validar terminal={v.terminal} titulo={v.titulo} /> : <p className="text-[10px] text-muted-foreground">{t('Sessão fora do canvas: responda no terminal dela.')}</p>}
           </li>
         ))}
       </ul>
@@ -104,10 +106,10 @@ function AjustesDeploy({ w, fechar }: { w: Widget; fechar: () => void }) {
   const [quantos, setQuantos] = useState(String(w.config.quantos || 5))
   return (
     <>
-      <label className="grid gap-1">Repositório (dono/nome)<input className={campo} value={repo} onChange={(e) => setRepo(e.target.value)} /></label>
-      <label className="grid gap-1">Workflow (vazio = todos)<input className={campo} value={workflow} onChange={(e) => setWorkflow(e.target.value)} /></label>
-      <label className="grid gap-1">Quantas execuções<input type="number" min={1} max={15} className={campo} value={quantos} onChange={(e) => setQuantos(e.target.value)} /></label>
-      <Button size="sm" className="h-7 text-xs" onClick={() => { void mudar(w.id, { config: { repo, workflow, quantos: Number(quantos) } }); fechar() }}>Salvar</Button>
+      <label className="grid gap-1">{t('Repositório (dono/nome)')}<input className={campo} value={repo} onChange={(e) => setRepo(e.target.value)} /></label>
+      <label className="grid gap-1">{t('Workflow (vazio = todos)')}<input className={campo} value={workflow} onChange={(e) => setWorkflow(e.target.value)} /></label>
+      <label className="grid gap-1">{t('Quantas execuções')}<input type="number" min={1} max={15} className={campo} value={quantos} onChange={(e) => setQuantos(e.target.value)} /></label>
+      <Button size="sm" className="h-7 text-xs" onClick={() => { void mudar(w.id, { config: { repo, workflow, quantos: Number(quantos) } }); fechar() }}>{t('Salvar')}</Button>
     </>
   )
 }
@@ -121,8 +123,8 @@ function WDeploy({ id, d, selected }: { id: string; d: DadosNoWidget; selected: 
       <div className="grid gap-1 p-2">
         <p className="truncate px-1 font-mono text-[10px] text-muted-foreground">{d.w.config.repo}{d.w.config.workflow ? ` · ${d.w.config.workflow}` : ''}</p>
         {d.dados?.erro && <p className="px-1 text-xs text-destructive">{d.dados.erro}</p>}
-        {!d.dados && <p className="px-1 text-xs text-muted-foreground">Lendo o GitHub…</p>}
-        {d.dados && !d.dados.erro && runs.length === 0 && <p className="px-1 text-xs text-muted-foreground">Nenhuma execução encontrada.</p>}
+        {!d.dados && <p className="px-1 text-xs text-muted-foreground">{t('Lendo o GitHub…')}</p>}
+        {d.dados && !d.dados.erro && runs.length === 0 && <p className="px-1 text-xs text-muted-foreground">{t('Nenhuma execução encontrada.')}</p>}
         {runs.map((r) => (
           <a key={r.id} href={r.url} target="_blank" rel="noreferrer" className="group grid gap-0.5 rounded-md px-1.5 py-1 hover:bg-accent">
             <span className="flex items-center gap-1.5 text-xs">
@@ -132,7 +134,7 @@ function WDeploy({ id, d, selected }: { id: string; d: DadosNoWidget; selected: 
             </span>
             <span className="flex gap-2 pl-5 text-[10px] text-muted-foreground">
               <span>#{r.numero}</span><span className="font-mono">{r.branch}</span>
-              <span className="ml-auto">{r.status === 'completed' ? `${duracao(new Date(r.fim).getTime() - new Date(r.inicio).getTime())} · ${haQuanto(new Date(r.fim).getTime())}` : `rodando há ${duracao(Date.now() - new Date(r.inicio).getTime())}`}</span>
+              <span className="ml-auto">{r.status === 'completed' ? `${duracao(new Date(r.fim).getTime() - new Date(r.inicio).getTime())} · ${haQuanto(new Date(r.fim).getTime())}` : t('rodando há {tempo}', { tempo: duracao(Date.now() - new Date(r.inicio).getTime()) })}</span>
             </span>
           </a>
         ))}
@@ -148,9 +150,9 @@ function AjustesProducao({ w, fechar }: { w: Widget; fechar: () => void }) {
   const [intervalo, setIntervalo] = useState(String(w.config.intervalo || 60))
   return (
     <>
-      <label className="grid gap-1">Endereço<input className={campo} value={url} onChange={(e) => setUrl(e.target.value)} /></label>
-      <label className="grid gap-1">Conferir a cada (segundos)<input type="number" min={15} max={3600} className={campo} value={intervalo} onChange={(e) => setIntervalo(e.target.value)} /></label>
-      <Button size="sm" className="h-7 text-xs" onClick={() => { void mudar(w.id, { config: { url, intervalo: Number(intervalo) } }); fechar() }}>Salvar</Button>
+      <label className="grid gap-1">{t('Endereço')}<input className={campo} value={url} onChange={(e) => setUrl(e.target.value)} /></label>
+      <label className="grid gap-1">{t('Conferir a cada (segundos)')}<input type="number" min={15} max={3600} className={campo} value={intervalo} onChange={(e) => setIntervalo(e.target.value)} /></label>
+      <Button size="sm" className="h-7 text-xs" onClick={() => { void mudar(w.id, { config: { url, intervalo: Number(intervalo) } }); fechar() }}>{t('Salvar')}</Button>
     </>
   )
 }
@@ -166,20 +168,20 @@ function WProducao({ id, d, selected }: { id: string; d: DadosNoWidget; selected
       <div className="grid gap-2 p-3">
         <div className="flex items-center gap-2">
           <Ponto cor={cor} vivo={!!p?.ok} />
-          <span className="text-sm font-medium" style={{ color: cor }}>{!p ? 'Conferindo…' : p.ok ? 'No ar' : 'Fora do ar'}</span>
-          {p?.desde && <span className="text-[10px] text-muted-foreground">desde {haQuanto(p.desde)}</span>}
-          <a href={d.w.config.url} target="_blank" rel="noreferrer" className="ml-auto text-muted-foreground hover:text-foreground" title="Abrir"><ExternalLink className="size-3.5" /></a>
+          <span className="text-sm font-medium" style={{ color: cor }}>{!p ? t('Conferindo…') : p.ok ? t('No ar') : t('Fora do ar')}</span>
+          {p?.desde && <span className="text-[10px] text-muted-foreground">{t('desde {quando}', { quando: haQuanto(p.desde) })}</span>}
+          <a href={d.w.config.url} target="_blank" rel="noreferrer" className="ml-auto text-muted-foreground hover:text-foreground" title={t('Abrir')}><ExternalLink className="size-3.5" /></a>
         </div>
         <p className="truncate font-mono text-[10px] text-muted-foreground">{d.w.config.url}</p>
         {p && (
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="rounded-md bg-muted/50 p-1.5"><p className="text-[10px] text-muted-foreground">resposta</p><p className="font-mono text-xs">{p.erro || p.status}</p></div>
-            <div className="rounded-md bg-muted/50 p-1.5"><p className="text-[10px] text-muted-foreground">tempo</p><p className="font-mono text-xs">{p.ms} ms</p></div>
-            <div className="rounded-md bg-muted/50 p-1.5"><p className="text-[10px] text-muted-foreground">versão</p><p className="truncate font-mono text-xs" title={p.versao || ''}>{p.versao ? p.versao.slice(0, 8) : '—'}</p></div>
+            <div className="rounded-md bg-muted/50 p-1.5"><p className="text-[10px] text-muted-foreground">{t('resposta')}</p><p className="font-mono text-xs">{p.erro || p.status}</p></div>
+            <div className="rounded-md bg-muted/50 p-1.5"><p className="text-[10px] text-muted-foreground">{t('tempo')}</p><p className="font-mono text-xs">{p.ms} ms</p></div>
+            <div className="rounded-md bg-muted/50 p-1.5"><p className="text-[10px] text-muted-foreground">{t('versão')}</p><p className="truncate font-mono text-xs" title={p.versao || ''}>{p.versao ? p.versao.slice(0, 8) : '—'}</p></div>
           </div>
         )}
         {hist.length > 1 && (
-          <div className="flex h-8 items-end gap-px" title="Tempo de resposta das últimas conferências">
+          <div className="flex h-8 items-end gap-px" title={t('Tempo de resposta das últimas conferências')}>
             {hist.map((h, i) => (
               <span key={i} className="flex-1 rounded-sm" style={{ height: `${Math.max(12, (h.ms / maior) * 100)}%`, background: h.ok ? mistura('var(--ok)', 70) : 'var(--ev-erro)' }} />
             ))}
@@ -200,14 +202,14 @@ function AjustesBotoes({ w, fechar }: { w: Widget; fechar: () => void }) {
       {botoes.map((b, i) => (
         <div key={i} className="grid gap-1 rounded-md border border-border p-2">
           <div className="flex gap-1">
-            <input className={campo} placeholder="Nome do botão" value={b.rotulo} onChange={(e) => trocar(i, 'rotulo', e.target.value)} />
-            <button onClick={() => setBotoes((bs) => bs.filter((_, j) => j !== i))} className="rounded px-1 text-muted-foreground hover:text-destructive" title="Remover"><Trash2 className="size-3.5" /></button>
+            <input className={campo} placeholder={t('Nome do botão')} value={b.rotulo} onChange={(e) => trocar(i, 'rotulo', e.target.value)} />
+            <button onClick={() => setBotoes((bs) => bs.filter((_, j) => j !== i))} className="rounded px-1 text-muted-foreground hover:text-destructive" title={t('Remover')}><Trash2 className="size-3.5" /></button>
           </div>
-          <textarea className={cn(campo, 'h-14 resize-none py-1')} placeholder="O que ele manda ao terminal" value={b.texto} onChange={(e) => trocar(i, 'texto', e.target.value)} />
+          <textarea className={cn(campo, 'h-14 resize-none py-1')} placeholder={t('O que ele manda ao terminal')} value={b.texto} onChange={(e) => trocar(i, 'texto', e.target.value)} />
         </div>
       ))}
-      <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setBotoes((bs) => [...bs, { rotulo: '', texto: '' }])}><Plus className="size-3" />Botão</Button>
-      <Button size="sm" className="h-7 text-xs" onClick={() => { void mudar(w.id, { config: { botoes } }); fechar() }}>Salvar</Button>
+      <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => setBotoes((bs) => [...bs, { rotulo: '', texto: '' }])}><Plus className="size-3" />{t('Botão')}</Button>
+      <Button size="sm" className="h-7 text-xs" onClick={() => { void mudar(w.id, { config: { botoes } }); fechar() }}>{t('Salvar')}</Button>
     </>
   )
 }
@@ -218,7 +220,7 @@ function WBotoes({ id, d, selected }: { id: string; d: DadosNoWidget; selected: 
   const apertar = async (i: number) => {
     try {
       const r = await enviar<{ resultados: { resultado: string }[] }>('POST', `/api/widgets/${d.w.id}/apertar`, { indice: i })
-      setAviso(r.resultados.every((x) => x.resultado === 'entregue') ? 'Enviado' : r.resultados.map((x) => x.resultado).join(', '))
+      setAviso(r.resultados.every((x) => x.resultado === 'entregue') ? t('Enviado') : r.resultados.map((x) => x.resultado).join(', '))
     } catch (e) { setAviso((e as Error).message) }
   }
   const botoes = d.w.config.botoes || []
@@ -228,8 +230,8 @@ function WBotoes({ id, d, selected }: { id: string; d: DadosNoWidget; selected: 
         {botoes.map((b, i) => (
           <Button key={i} size="sm" variant="outline" disabled={!d.ligados} className="h-8 justify-start text-xs" title={b.texto} onClick={() => void apertar(i)}>{b.rotulo}</Button>
         ))}
-        {botoes.length === 0 && <p className="text-xs text-muted-foreground">Sem botões. Use a engrenagem para criar.</p>}
-        <p className="pt-1 text-[10px] text-muted-foreground">{aviso || (d.ligados ? `Ligado a ${d.ligados} terminal${d.ligados > 1 ? 'is' : ''}` : 'Ligue a um terminal arrastando do ponto do lado')}</p>
+        {botoes.length === 0 && <p className="text-xs text-muted-foreground">{t('Sem botões. Use a engrenagem para criar.')}</p>}
+        <p className="pt-1 text-[10px] text-muted-foreground">{aviso || (d.ligados ? (d.ligados === 1 ? t('Ligado a 1 terminal') : t('Ligado a {n} terminais', { n: d.ligados })) : t('Ligue a um terminal arrastando do ponto do lado'))}</p>
       </div>
     </Casca>
   )
@@ -252,20 +254,20 @@ function WCronometro({ id, d, selected }: { id: string; d: DadosNoWidget; select
       ajustes={(fechar) => (
         <>
           <label className="flex items-center gap-2"><input type="checkbox" checked={!!c.auto} onChange={(e) => { void mudar(d.w.id, { config: { auto: e.target.checked } }); fechar() }} />
-            Contar sozinho enquanto o terminal ligado trabalha</label>
-          <p className="text-[10px] text-muted-foreground">Ligue o cronômetro a um terminal arrastando do ponto do lado.</p>
+            {t('Contar sozinho enquanto o terminal ligado trabalha')}</label>
+          <p className="text-[10px] text-muted-foreground">{t('Ligue o cronômetro a um terminal arrastando do ponto do lado.')}</p>
         </>
       )}>
       <div className="grid h-full content-center justify-items-center gap-2 p-3">
         <p className={cn('font-mono text-3xl tabular-nums', c.inicio && 'text-foreground', !c.inicio && 'text-muted-foreground')}>{relogio(total)}</p>
         {c.auto
-          ? <p className="text-[10px] text-muted-foreground">{c.inicio ? 'terminal trabalhando' : d.ligados ? 'esperando o terminal trabalhar' : 'ligue a um terminal'}</p>
+          ? <p className="text-[10px] text-muted-foreground">{c.inicio ? t('terminal trabalhando') : d.ligados ? t('esperando o terminal trabalhar') : t('ligue a um terminal')}</p>
           : null}
         <div className="flex gap-1.5">
           {!c.auto && (c.inicio
-            ? <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => acao('pausar')}><Pause className="size-3" />Pausar</Button>
-            : <Button size="sm" className="h-7 gap-1 text-xs" onClick={() => acao('iniciar')}><Play className="size-3" />Iniciar</Button>)}
-          <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => acao('zerar')}><RotateCcw className="size-3" />Zerar</Button>
+            ? <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={() => acao('pausar')}><Pause className="size-3" />{t('Pausar')}</Button>
+            : <Button size="sm" className="h-7 gap-1 text-xs" onClick={() => acao('iniciar')}><Play className="size-3" />{t('Iniciar')}</Button>)}
+          <Button size="sm" variant="ghost" className="h-7 gap-1 text-xs" onClick={() => acao('zerar')}><RotateCcw className="size-3" />{t('Zerar')}</Button>
         </div>
       </div>
     </Casca>
@@ -299,14 +301,20 @@ function calcular(toks: string[]): number | null {
 }
 
 // número com ponto de milhar e vírgula decimal, como no Brasil
+// a conta guarda o decimal com vírgula; a tela mostra com os separadores do idioma (12.345,6 ou 12,345.6)
+const separadores = () => {
+  const p = new Intl.NumberFormat(local()).formatToParts(12345.6)
+  return { mil: p.find((x) => x.type === 'group')?.value ?? '', dec: p.find((x) => x.type === 'decimal')?.value ?? ',' }
+}
 const exibirNumero = (t: string) => {
+  const sep = separadores()
   const neg = t.startsWith('-')
   const pct = t.endsWith('%')
   const [int, dec] = t.replace(/^-/, '').replace(/%$/, '').split(',')
-  return `${neg ? '−' : ''}${int.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}${dec !== undefined ? `,${dec}` : ''}${pct ? '%' : ''}`
+  return `${neg ? '−' : ''}${int.replace(/\B(?=(\d{3})+(?!\d))/g, sep.mil)}${dec !== undefined ? `${sep.dec}${dec}` : ''}${pct ? '%' : ''}`
 }
 const paraTexto = (n: number) => String(n).replace('.', ',')
-const exibirResultado = (n: number | null) => (n === null ? '0' : Number.isNaN(n) ? 'Erro' : n.toLocaleString('pt-BR', { maximumFractionDigits: 10 }))
+const exibirResultado = (n: number | null) => (n === null ? '0' : Number.isNaN(n) ? t('Erro') : n.toLocaleString(local(), { maximumFractionDigits: 10 }))
 
 const TECLAS = [
   ['C', '⌫', '%', '÷'],
@@ -392,7 +400,7 @@ function WCalculadora({ id, d, selected }: { id: string; d: DadosNoWidget; selec
                 ehOp(k) || k === '%' ? 'bg-accent/70 hover:bg-accent' : k === 'C' || k === '⌫' || k === '±' ? 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground' : 'bg-muted/60 hover:bg-accent',
                 k === '=' && 'text-background hover:opacity-90')}
               style={k === '=' ? { background: COR_WIDGET.calculadora } : undefined}>
-              {k}
+              {k === ',' ? separadores().dec : k}
             </button>
           ))}
         </div>
@@ -402,6 +410,7 @@ function WCalculadora({ id, d, selected }: { id: string; d: DadosNoWidget; selec
 }
 
 export const NoWidget = memo(function NoWidget({ id, data, selected }: NodeProps<Node<DadosNoWidget>>) {
+  useLingua()
   const props = { id, d: data, selected: !!selected }
   switch (data.w.tipo) {
     case 'validacoes': return <WValidacoes {...props} />
@@ -410,6 +419,6 @@ export const NoWidget = memo(function NoWidget({ id, data, selected }: NodeProps
     case 'botoes': return <WBotoes {...props} />
     case 'cronometro': return <WCronometro {...props} />
     case 'calculadora': return <WCalculadora {...props} />
-    default: return <div className="rounded-xl border bg-card p-3 text-xs"><X className="size-3" /> widget desconhecido</div>
+    default: return <div className="rounded-xl border bg-card p-3 text-xs"><X className="size-3" /> {t('widget desconhecido')}</div>
   }
 })

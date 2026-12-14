@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { BaseEdge, EdgeLabelRenderer, getBezierPath, type Edge, type EdgeProps } from '@xyflow/react'
 import { Scissors } from 'lucide-react'
 import { enviar } from '@/lib/dados'
+import { t, useLingua } from '@/lib/idioma'
 import { passoLigacaoCortada, registrar } from './historico'
 
 export type DadosAresta = { ligacao?: string; soltar?: string }
@@ -17,6 +18,7 @@ export function cortar(d?: DadosAresta, de?: string, para?: string) {
 
 /** Ligação com tesoura no meio, como no n8n: aparece ao passar o mouse ou com a ligação selecionada. */
 export function ArestaCortavel({ id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, style, markerEnd, data, selected }: EdgeProps<Edge<DadosAresta>>) {
+  useLingua()
   const [caminho, x, y] = getBezierPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition })
   const [sobre, setSobre] = useState(false)
   const ver = sobre || selected
@@ -29,7 +31,7 @@ export function ArestaCortavel({ id, source, target, sourceX, sourceY, targetX, 
           className="nodrag nopan absolute grid size-6 place-items-center rounded-full border border-border bg-card text-muted-foreground shadow transition-opacity hover:border-destructive hover:text-destructive"
           style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)`, pointerEvents: 'all', opacity: ver ? 1 : 0 }}
           onMouseEnter={() => setSobre(true)} onMouseLeave={() => setSobre(false)}
-          onClick={() => cortar(data, source, target)} title="Cortar ligação"
+          onClick={() => cortar(data, source, target)} title={t('Cortar ligação')}
         >
           <Scissors className="size-3" />
         </button>

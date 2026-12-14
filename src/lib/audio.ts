@@ -1,5 +1,6 @@
 // Áudio solto num terminal: o navegador decodifica (ogg do WhatsApp, mp3, m4a, wav...) e manda WAV 16 kHz mono,
 // o formato que o whisper do servidor lê. Assim o servidor não precisa de ffmpeg.
+import { t } from './idioma.ts'
 
 const TAXA = 16000
 
@@ -29,7 +30,7 @@ export function wavDe(pcm: Float32Array, taxa = TAXA): ArrayBuffer {
 export async function paraWav16k(arq: Blob): Promise<{ wav: Blob; segundos: number }> {
   let audio: AudioBuffer
   try { audio = await new OfflineAudioContext(1, 1, TAXA).decodeAudioData(await arq.arrayBuffer()) }
-  catch { throw new Error('o navegador não conseguiu abrir este áudio') }
+  catch { throw new Error(t('o navegador não conseguiu abrir este áudio')) }
   const pcm = new Float32Array(audio.length)
   for (let c = 0; c < audio.numberOfChannels; c++) audio.getChannelData(c).forEach((x, i) => { pcm[i] += x / audio.numberOfChannels })
   return { wav: new Blob([wavDe(pcm)], { type: 'audio/wav' }), segundos: audio.duration }

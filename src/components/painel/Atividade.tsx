@@ -2,15 +2,16 @@ import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { cn } from '@/lib/utils'
 import { AGENTES, evento } from '@/lib/formato'
+import { t } from '@/lib/idioma'
 import type { EventoFeed } from '@/lib/tipos'
 import { HaQuanto } from './comum'
 
 const FILTROS: { id: string; rotulo: string; tipos: string[] | null }[] = [
-  { id: 'todos', rotulo: 'Tudo', tipos: null },
-  { id: 'pedido', rotulo: 'Pedidos', tipos: ['pedido'] },
-  { id: 'edicao', rotulo: 'Edições', tipos: ['edicao'] },
-  { id: 'comando', rotulo: 'Comandos', tipos: ['comando'] },
-  { id: 'erro', rotulo: 'Erros', tipos: ['erro', 'aviso'] },
+  { id: 'todos', get rotulo() { return t('Tudo') }, tipos: null },
+  { id: 'pedido', get rotulo() { return t('Pedidos') }, tipos: ['pedido'] },
+  { id: 'edicao', get rotulo() { return t('Edições') }, tipos: ['edicao'] },
+  { id: 'comando', get rotulo() { return t('Comandos') }, tipos: ['comando'] },
+  { id: 'erro', get rotulo() { return t('Erros') }, tipos: ['erro', 'aviso'] },
 ]
 
 export function Atividade({ feed, aoAbrir }: { feed: EventoFeed[]; aoAbrir: (id: string) => void }) {
@@ -68,7 +69,7 @@ export function Atividade({ feed, aoAbrir }: { feed: EventoFeed[]; aoAbrir: (id:
             )
           })}
         </AnimatePresence>
-        {itens.length === 0 && <li className="py-10 text-center text-sm text-muted-foreground">Nada por aqui ainda.</li>}
+        {itens.length === 0 && <li className="py-10 text-center text-sm text-muted-foreground">{t('Nada por aqui ainda.')}</li>}
       </ul>
     </div>
   )

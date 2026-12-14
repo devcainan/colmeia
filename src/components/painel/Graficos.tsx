@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, XAxis, YAxis } from 'recharts'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ChartContainer, ChartTooltip, type ChartConfig } from '@/components/ui/chart'
-import { evento, fmtInteiro, fmtReais, fmtTokens, temCotacao, tipoDaFerramenta } from '@/lib/formato'
+import { evento, fmtInteiro, fmtReais, fmtTokens, simboloMoeda, tipoDaFerramenta } from '@/lib/formato'
+import { local, t } from '@/lib/idioma'
 import type { Retrato } from '@/lib/tipos'
 
 interface ItemDica { name?: string | number; value?: number | string; color?: string; payload?: Record<string, unknown> }
@@ -26,7 +27,7 @@ function Dica({ active, payload, label, titulo, formatar = fmtTokens }: PropsDic
   )
 }
 
-const horaCurta = (t: number | string) => new Date(Number(t)).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+const horaCurta = (quando: number | string) => new Date(Number(quando)).toLocaleTimeString(local(), { hour: '2-digit', minute: '2-digit' })
 
 const cfgHoras = {
   claude: { label: 'Claude', color: 'var(--claude)' },
@@ -46,13 +47,13 @@ export function Graficos({ dados }: { dados: Retrato }) {
     <div className="grid gap-4 xl:grid-cols-5">
       <Card className="gap-4 py-5 xl:col-span-3">
         <CardHeader className="px-5">
-          <CardTitle className="text-sm font-medium">{emReais ? 'Uso por hora' : 'Tokens por hora'}</CardTitle>
-          <CardDescription className="text-xs">Últimas 24 h{emReais ? ', em valor de API' : ''}</CardDescription>
+          <CardTitle className="text-sm font-medium">{emReais ? t('Uso por hora') : t('Tokens por hora')}</CardTitle>
+          <CardDescription className="text-xs">{emReais ? t('Últimas 24 h, em valor de API') : t('Últimas 24 h')}</CardDescription>
           <CardAction>
             <div className="flex rounded-md bg-muted p-0.5 text-xs">
               {(['reais', 'tokens'] as const).map((k) => (
                 <button key={k} onClick={() => setMedida(k)} className={`rounded px-2 py-0.5 transition-colors ${medida === k ? 'bg-background shadow-sm' : 'text-muted-foreground'}`}>
-                  {k === 'tokens' ? 'Tokens' : temCotacao() ? 'R$' : 'US$'}
+                  {k === 'tokens' ? 'Tokens' : simboloMoeda()}
                 </button>
               ))}
             </div>
@@ -82,8 +83,8 @@ export function Graficos({ dados }: { dados: Retrato }) {
 
       <Card className="gap-4 py-5 xl:col-span-2">
         <CardHeader className="px-5">
-          <CardTitle className="text-sm font-medium">Ferramentas mais usadas</CardTitle>
-          <CardDescription className="text-xs">Sessões das últimas 24 h, cor pelo tipo de ação</CardDescription>
+          <CardTitle className="text-sm font-medium">{t('Ferramentas mais usadas')}</CardTitle>
+          <CardDescription className="text-xs">{t('Sessões das últimas 24 h, cor pelo tipo de ação')}</CardDescription>
         </CardHeader>
         <CardContent className="px-2">
           <ChartContainer config={{}} className="aspect-auto h-[240px] w-full">
@@ -91,7 +92,7 @@ export function Graficos({ dados }: { dados: Retrato }) {
               <XAxis type="number" hide />
               <YAxis type="category" dataKey="rotulo" tickLine={false} axisLine={false} width={96} tick={{ fontSize: 11 }} />
               <ChartTooltip cursor={false} content={<Dica titulo={(l) => String(l)} formatar={fmtInteiro} />} />
-              <Bar dataKey="qtd" name="Usos" radius={4} barSize={12} animationDuration={800}>
+              <Bar dataKey="qtd" name={t('Usos')} radius={4} barSize={12} animationDuration={800}>
                 {ferramentas.map((f) => <Cell key={f.nome} fill={f.cor} />)}
               </Bar>
             </BarChart>

@@ -6,17 +6,20 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Atualizar } from '@/components/painel/Atualizar'
 import { HaQuanto } from '@/components/painel/comum'
 import { corContexto, statusDaTarefa } from '@/lib/formato'
+import { local, t } from '@/lib/idioma'
 import { cn } from '@/lib/utils'
 import type { Agente, Retrato, Sessao } from '@/lib/tipos'
 
 export type Aba = 'vivo' | 'canvas' | 'uso' | 'historico' | 'config'
 export const ABAS: { id: Exclude<Aba, 'config'>; rotulo: string; Icone: LucideIcon }[] = [
-  { id: 'vivo', rotulo: 'Ao vivo', Icone: Radio },
+  { id: 'vivo', get rotulo() { return t('Ao vivo') }, Icone: Radio },
   { id: 'canvas', rotulo: 'Canvas', Icone: LayoutGrid },
-  { id: 'uso', rotulo: 'Uso', Icone: ChartColumn },
-  { id: 'historico', rotulo: 'Histórico', Icone: History },
+  { id: 'uso', get rotulo() { return t('Uso') }, Icone: ChartColumn },
+  { id: 'historico', get rotulo() { return t('Histórico') }, Icone: History },
 ]
-export const NOME_ABA: Record<string, string> = { vivo: 'Ao vivo', canvas: 'Canvas', uso: 'Uso', historico: 'Histórico', config: 'Configurações' }
+export const NOME_ABA: Record<string, string> = {
+  get vivo() { return t('Ao vivo') }, canvas: 'Canvas', get uso() { return t('Uso') }, get historico() { return t('Histórico') }, get config() { return t('Configurações') },
+}
 
 export type EstadoAgente = 'esperando' | 'trabalhando' | 'parada'
 export interface NoAr { id: string; agente: Agente; projeto: string; titulo: string; estado: EstadoAgente; motivo: string | null }
@@ -50,7 +53,7 @@ export function useTopo(e: Entrada) {
         return {
           id: s.id, agente: s.agente, projeto: s.projeto, titulo: s.titulo || s.nome || s.projeto,
           estado: espera ? 'esperando' : s.status === 'trabalhando' ? 'trabalhando' : 'parada',
-          motivo: s.esperando || (aValidar(s) ? 'Tarefa para validar' : aguardando.has(s.id) ? 'Pedindo permissão' : null),
+          motivo: (s.esperando === 'resposta' ? t('resposta') : s.esperando) || (aValidar(s) ? t('Tarefa para validar') : aguardando.has(s.id) ? t('Pedindo permissão') : null),
         }
       })
       .sort((a, b) => ordem[a.estado] - ordem[b.estado])
@@ -59,6 +62,8 @@ export function useTopo(e: Entrada) {
   return {
     ...e,
     geradoEm: dados?.geradoEm ?? null,
+    // Configurações > Aparência > Nome desta Colmeia (vale para todo aparelho)
+    nome: dados?.ajustes?.nome.nome || 'Colmeia',
     nTerminais, pedindo, validar, esperando: pedindo + validar,
     trabalhando: dados?.resumo.trabalhando || 0,
     plano: dados?.planoClaude?.limites.find((l) => l.nome.startsWith('Sessão')) || null,
@@ -73,22 +78,28 @@ export function useTopo(e: Entrada) {
 }
 export type Topo = ReturnType<typeof useTopo>
 
-export const resumoAtencao = (t: Topo) =>
-  [t.trabalhando && `${t.trabalhando} sessão(ões) trabalhando`, t.pedindo && `${t.pedindo} agente(s) pedindo permissão`, t.validar && `${t.validar} tarefa(s) para validar`].filter(Boolean).join(' · ')
-export const hora = (t: number) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-export const dicaPlano = (pl: NonNullable<Topo['plano']>) => `Sessão do plano do Claude, como no /usage${pl.renova ? `; renova às ${hora(pl.renova)}` : ''}`
-export const dicaConexao = (t: Topo) => (t.conectado ? 'Ao vivo: os dados chegam sozinhos' : 'Sem conexão com o painel: tentando de novo')
-export const TextoConexao = ({ t }: { t: Topo }) => (t.conectado ? (t.geradoEm ? <HaQuanto t={t.geradoEm} /> : <>ao vivo</>) : <>reconectando</>)
+export const resumoAtencao = (tp: Topo) =>
+  [
+    tp.trabalhando && t('{n} sessão(ões) trabalhando', { n: tp.trabalhando }),
+    tp.pedindo && t('{n} agente(s) pedindo permissão', { n: tp.pedindo }),
+    tp.validar && t('{n} tarefa(s) para validar', { n: tp.validar }),
+  ].filter(Boolean).join(' · ')
+export const hora = (quando: number) => new Date(quando).toLocaleTimeString(local(), { hour: '2-digit', minute: '2-digit' })
+export const dicaPlano = (pl: NonNullable<Topo['plano']>) =>
+  pl.renova ? t('Sessão do plano do Claude, como no /usage; renova às {hora}', { hora: hora(pl.renova) }) : t('Sessão do plano do Claude, como no /usage')
+export const dicaConexao = (tp: Topo) => (tp.conectado ? t('Ao vivo: os dados chegam sozinhos') : t('Sem conexão com o painel: tentando de novo'))
+export const TextoConexao = ({ tp }: { tp: Topo }) => (tp.conectado ? (tp.geradoEm ? <HaQuanto t={tp.geradoEm} /> : <>{t('ao vivo')}</>) : <>{t('reconectando')}</>)
 
-/** Favo da Colmeia nas cores dos dois agentes (id do degradê único: o trilho e o menu podem mostrar dois). */
+/** Favo da Colmeia nas cores dos dois agentes, ou na cor do ícone escolhida na Aparência (--marca-a/b).
+ *  O id do degradê é único: o trilho e o menu podem mostrar dois. */
 export function Marca({ className }: { className?: string }) {
   const id = useId()
   return (
     <svg viewBox="0 0 24 24" className={cn('size-5 shrink-0', className)} aria-hidden>
       <defs>
         <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" style={{ stopColor: 'var(--claude)' }} />
-          <stop offset="1" style={{ stopColor: 'var(--codex)' }} />
+          <stop offset="0" style={{ stopColor: 'var(--marca-a, var(--claude))' }} />
+          <stop offset="1" style={{ stopColor: 'var(--marca-b, var(--codex))' }} />
         </linearGradient>
       </defs>
       <path d="M12 2 20.66 7v10L12 22l-8.66-5V7Z" fill={`url(#${id})`} />
@@ -105,22 +116,22 @@ export function PontoVivo({ conectado, className }: { conectado: boolean; classN
 }
 export const PontoTrabalhando = () => <span className="ponto-vivo size-1.5 shrink-0 rounded-full" style={{ color: 'var(--ok)', background: 'var(--ok)' }} />
 
-export function Filtros({ t, className, gatilho }: { t: Topo; className?: string; gatilho?: string }) {
+export function Filtros({ tp, className, gatilho }: { tp: Topo; className?: string; gatilho?: string }) {
   return (
     <div className={cn('flex items-center', className)}>
-      <Select value={t.agente} onValueChange={(v) => t.setAgente(v as Agente | 'todos')}>
-        <SelectTrigger size="sm" className={cn('w-36 border-none bg-transparent shadow-none', gatilho)} aria-label="Agente"><SelectValue /></SelectTrigger>
+      <Select value={tp.agente} onValueChange={(v) => tp.setAgente(v as Agente | 'todos')}>
+        <SelectTrigger size="sm" className={cn('w-36 border-none bg-transparent shadow-none', gatilho)} aria-label={t('Agente')}><SelectValue /></SelectTrigger>
         <SelectContent>
-          <SelectItem value="todos">Todos agentes</SelectItem>
+          <SelectItem value="todos">{t('Todos agentes')}</SelectItem>
           <SelectItem value="claude">Claude</SelectItem>
           <SelectItem value="codex">Codex</SelectItem>
         </SelectContent>
       </Select>
-      <Select value={t.projeto} onValueChange={t.setProjeto}>
-        <SelectTrigger size="sm" className={cn('w-40 border-none bg-transparent shadow-none', gatilho)} aria-label="Projeto"><SelectValue /></SelectTrigger>
+      <Select value={tp.projeto} onValueChange={tp.setProjeto}>
+        <SelectTrigger size="sm" className={cn('w-40 border-none bg-transparent shadow-none', gatilho)} aria-label={t('Projeto')}><SelectValue /></SelectTrigger>
         <SelectContent>
-          <SelectItem value="todos">Todos projetos</SelectItem>
-          {t.projetos.map((x) => <SelectItem key={x} value={x}>{x}</SelectItem>)}
+          <SelectItem value="todos">{t('Todos projetos')}</SelectItem>
+          {tp.projetos.map((x) => <SelectItem key={x} value={x}>{x}</SelectItem>)}
         </SelectContent>
       </Select>
     </div>
@@ -149,36 +160,36 @@ export function AnelPlano({ pct, tamanho = 28, className }: { pct: number; taman
   )
 }
 
-export function BotaoTema({ t, className }: { t: Topo; className?: string }) {
+export function BotaoTema({ tp, className }: { tp: Topo; className?: string }) {
   return (
-    <Button variant="ghost" size="icon" className={cn('size-8', className)} onClick={t.trocarTema} aria-label="Trocar tema" title={t.tema === 'dark' ? 'Tema claro' : 'Tema escuro'}>
-      {t.tema === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
+    <Button variant="ghost" size="icon" className={cn('size-8', className)} onClick={tp.trocarTema} aria-label={t('Trocar tema')} title={tp.tema === 'dark' ? t('Tema claro') : t('Tema escuro')}>
+      {tp.tema === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}
     </Button>
   )
 }
 
-export function BotaoConfig({ t, className }: { t: Topo; className?: string }) {
+export function BotaoConfig({ tp, className }: { tp: Topo; className?: string }) {
   return (
-    <Button variant="ghost" size="icon" className={cn('size-8', t.aba === 'config' && 'bg-muted text-foreground', className)} onClick={() => t.setAba('config')}
-      aria-label="Configurações" aria-pressed={t.aba === 'config'} title="Configurações">
+    <Button variant="ghost" size="icon" className={cn('size-8', tp.aba === 'config' && 'bg-muted text-foreground', className)} onClick={() => tp.setAba('config')}
+      aria-label={t('Configurações')} aria-pressed={tp.aba === 'config'} title={t('Configurações')}>
       <Settings className="size-4" />
     </Button>
   )
 }
 
-export function BotaoAtualizar({ t, className, soIcone }: { t: Topo; className?: string; soIcone?: boolean }) {
-  return t.atualizacao ? <Atualizar a={t.atualizacao} soIcone={soIcone} className={className} /> : null
+export function BotaoAtualizar({ tp, className, soIcone }: { tp: Topo; className?: string; soIcone?: boolean }) {
+  return tp.atualizacao ? <Atualizar a={tp.atualizacao} soIcone={soIcone} className={className} /> : null
 }
 
 /** Pílula "N trabalhando · N esperando você": leva ao canvas, onde estão os agentes. */
-export function Atencao({ t, className, curta }: { t: Topo; className?: string; curta?: boolean }) {
-  if (!t.trabalhando && !t.esperando) return null
+export function Atencao({ tp, className, curta }: { tp: Topo; className?: string; curta?: boolean }) {
+  if (!tp.trabalhando && !tp.esperando) return null
   const rotulo = curta ? 'hidden xl:inline' : undefined
   return (
-    <button type="button" onClick={() => t.setAba('canvas')} title={resumoAtencao(t)}
+    <button type="button" onClick={() => tp.setAba('canvas')} title={resumoAtencao(tp)}
       className={cn('flex shrink-0 items-center gap-2.5 rounded-full border border-border/70 px-2.5 py-1 text-xs transition-colors hover:bg-muted', className)}>
-      {t.trabalhando > 0 && <span className="flex items-center gap-1.5"><PontoTrabalhando />{t.trabalhando}<span className={rotulo}>trabalhando</span></span>}
-      {t.esperando > 0 && <span className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--espera)' }}><TriangleAlert className="size-3.5" />{t.esperando}<span className={rotulo}>esperando você</span></span>}
+      {tp.trabalhando > 0 && <span className="flex items-center gap-1.5"><PontoTrabalhando />{tp.trabalhando}<span className={rotulo}>{t('trabalhando')}</span></span>}
+      {tp.esperando > 0 && <span className="flex items-center gap-1.5 font-medium" style={{ color: 'var(--espera)' }}><TriangleAlert className="size-3.5" />{tp.esperando}<span className={rotulo}>{t('esperando você')}</span></span>}
     </button>
   )
 }

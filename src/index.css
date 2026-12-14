@@ -222,11 +222,10 @@
 .digitando span:nth-child(3) { animation-delay: 0.4s; }
 
 
-@media (prefers-reduced-motion: reduce) {
-    .borda-viva::before, .ponto-vivo::after, .brilho::after, .digitando span,
-    .anel-sub.girando::before, .encaixe-pulso, .encaixe-borda, .animate-pulse, .react-flow__edge.animated path {
-        animation: none;
-    }
+/* menos movimento (Aparência; "Seguir o sistema" liga sozinho com o prefers-reduced-motion): para tudo, até o animate-spin */
+[data-movimento=menos] *, [data-movimento=menos] *::before, [data-movimento=menos] *::after {
+    animation: none !important;
+    transition-duration: 0s !important;
 }
 
 /* topo em pílulas: o canvas vai até o alto, por baixo delas; os painéis do alto do canvas descem para não ficarem cobertos.
@@ -285,6 +284,19 @@
 }
 /* terminal (xterm 6 desenha a própria barra): mesma pílula fina */
 .xterm .xterm-scrollable-element > .scrollbar > .slider { border-radius: 9999px; }
+
+/* ---------- Aparência (Configurações): o App põe as escolhas no <html> (src/lib/useAparencia.ts) ---------- */
+/* cores dos papéis no canvas; a Aparência troca por variável no <html> */
+:root { --lider: var(--ev-plano); --trabalhador: var(--ev-pedido); --putty: var(--ev-resposta); }
+/* tamanho do texto: as páginas e o detalhe da sessão; o canvas e a barra de cima ficam como estão */
+.paginas, [data-slot=sheet-content] { zoom: var(--zoom-paginas, 1); }
+/* compacta: todo espaço do Tailwind (p-*, gap-*, h-*) sai de --spacing */
+[data-densidade=compacta] .paginas { --spacing: 0.2rem; }
+/* tela toda: tira o limite de 1480 px das páginas e da barra de cima */
+[data-largura=toda] .max-w-\[1480px\] { max-width: none; }
+/* alto contraste: bordas mais fortes e texto secundário mais perto do principal */
+[data-contraste=true] { --border: oklch(0.6 0.01 275); --input: oklch(0.6 0.01 275); --muted-foreground: oklch(0.36 0 0); }
+.dark[data-contraste=true] { --border: oklch(1 0 0 / 40%); --input: oklch(1 0 0 / 45%); --muted-foreground: oklch(0.86 0 0); }
 
 /* Redimensionar: a área de pegar tem o mesmo tamanho na tela em qualquer zoom (--zoom vem do Redimensionar, em nos.tsx).
    Antes a borda pegava só 1 px na tela; o 30% impede que a borda cubra um nó pequeno inteiro. */

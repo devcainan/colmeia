@@ -3,18 +3,28 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import fs from 'node:fs'
 import os from 'node:os'
-import { extrasDoAgente, LIBERADAS, EQUIPE, pedidoColado, pastaOuReserva, lerSessoesPutty, criar, comandoPutty } from './terminais.mjs'
+import { extrasDoAgente, LIBERADAS, EQUIPE, pedidoColado, promptDoLider, pastaOuReserva, lerSessoesPutty, criar, comandoPutty } from './terminais.mjs'
 
 test('pedidoColado manda ler o arquivo e avisa a pasta trocada e as checklists', () => {
-  const p = pedidoColado({ arquivo: 'C:/h/x.md', pastaOriginal: 'D:/nao/existe', pastaUsada: 'C:/Users/TI', checklists: [{ id: 'b1', titulo: 'Deploy' }] })
+  const p = pedidoColado({ arquivo: 'C:/h/x.md', pastaOriginal: 'D:/nao/existe', pastaUsada: 'C:/Users/TI', checklists: [{ id: 'b1', titulo: 'Deploy' }], lingua: 'pt' })
   assert.match(p, /Leia primeiro C:\/h\/x\.md/)
   assert.match(p, /A pasta original era D:\/nao\/existe/)
   assert.match(p, /Deploy \(id b1\)/)
 })
 
 test('pedidoColado sem troca de pasta nem checklists não fala delas', () => {
-  const p = pedidoColado({ arquivo: 'a.md', pastaOriginal: 'C:/Users/TI', pastaUsada: 'C:/Users/TI', checklists: [] })
+  const p = pedidoColado({ arquivo: 'a.md', pastaOriginal: 'C:/Users/TI', pastaUsada: 'C:/Users/TI', checklists: [], lingua: 'pt' })
   assert.doesNotMatch(p, /pasta original|checklists/)
+})
+
+test('pedidoColado e o líder saem no idioma dos agentes', () => {
+  const p = pedidoColado({ arquivo: 'a.md', pastaOriginal: 'D:/nao/existe', pastaUsada: 'C:/x', checklists: [{ id: 'b1', titulo: 'Deploy' }], lingua: 'en' })
+  assert.match(p, /First read a\.md/)
+  assert.match(p, /The original folder was D:\/nao\/existe/)
+  assert.match(p, /Your checklists on the canvas: Deploy \(id b1\)/)
+  assert.match(promptDoLider('testar', 'es'), /Escribe en español\.$/)
+  assert.match(promptDoLider('testar', 'en'), /Write in English\.$/)
+  assert.match(promptDoLider('testar', 'pt'), /Escreva em português\.$/)
 })
 
 test('pastaOuReserva cai na reserva e depois na pasta do usuário', () => {
@@ -96,4 +106,53 @@ test('claude ganha o status line dos limites só quando a pessoa não tem um', (
     Object.assign(process.env, antes)
     fs.rmSync(casa, { recursive: true, force: true })
   }
+})
+
+// ---------- Configurações > Agentes ----------
+import { opcoesDoAgente, programa, comoRodar } from './terminais.mjs'
+
+test('modelo e permissões ao abrir, em cada combinação; nunca pula permissões', () => {
+  const a = (modeloClaude, modeloCodex = 'padrao') => ({ modeloClaude, modeloCodex })
+  assert.deepEqual(opcoesDoAgente('claude', 'default', a('padrao')), [])
+  assert.deepEqual(opcoesDoAgente('claude', 'acceptEdits', a('padrao')), ['--permission-mode', 'acceptEdits'])
+  for (const m of ['opus', 'sonnet', 'haiku']) {
+    assert.deepEqual(opcoesDoAgente('claude', 'default', a(m)), ['--model', m])
+    assert.deepEqual(opcoesDoAgente('claude', 'acceptEdits', a(m)), ['--model', m, '--permission-mode', 'acceptEdits'])
+  }
+  // modo estranho (de um canvas antigo ou de fora) não vira opção do Claude
+  assert.deepEqual(opcoesDoAgente('claude', 'bypassPermissions', a('padrao')), [])
+  // Codex: só o modelo; "aceitar edições" não tem igual nele e não muda nada
+  assert.deepEqual(opcoesDoAgente('codex', 'acceptEdits', a('opus', 'padrao')), [])
+  assert.deepEqual(opcoesDoAgente('codex', 'default', a('padrao', '')), [])
+  assert.deepEqual(opcoesDoAgente('codex', 'acceptEdits', a('padrao', 'gpt-5.5-codex')), ['-m', 'gpt-5.5-codex'])
+  for (const tipo of ['claude', 'codex']) for (const modo of ['default', 'acceptEdits']) {
+    const s = opcoesDoAgente(tipo, modo, a('opus', 'x')).join(' ')
+    assert.doesNotMatch(s, /dangerously|bypass|full-auto|never/, `${tipo} ${modo}`)
+  }
+})
+
+test('programa: caminho das Configurações (achado ou não) ou o primeiro que achar sozinho; .js roda pelo node', () => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'colmeia-prog-'))
+  try {
+    const js = path.join(pasta, 'codex.js')
+    fs.writeFileSync(js, '')
+    const exe = path.join(pasta, 'claude.exe')
+    fs.writeFileSync(exe, '')
+    const vazio = { claude: '', codex: '', plink: '' }
+    assert.deepEqual(programa('codex', { ...vazio, codex: js }), { caminho: js, achou: true, sozinho: false })
+    const sumiu = path.join(pasta, 'nao', 'plink.exe')
+    assert.deepEqual(programa('plink', { ...vazio, plink: sumiu }), { caminho: sumiu, achou: false, sozinho: false })
+    assert.deepEqual(comoRodar('codex', { ...vazio, codex: js }), { arquivo: process.execPath, args: [js] })
+    assert.deepEqual(comoRodar('claude', { ...vazio, claude: exe }), { arquivo: exe, args: [] })
+    // vazio: procura no lugar de sempre e no PATH
+    const antes = process.env.PATH
+    process.env.PATH = `${path.join(pasta, 'outra')}${path.delimiter}${pasta}`
+    try {
+      const p = programa('claude', vazio)
+      assert.equal(p.sozinho, true)
+      const deSempre = path.join(os.homedir(), '.local', 'bin', 'claude.exe')
+      assert.equal(p.caminho, fs.existsSync(deSempre) ? deSempre : exe)
+      assert.equal(p.achou, true)
+    } finally { process.env.PATH = antes }
+  } finally { fs.rmSync(pasta, { recursive: true, force: true }) }
 })

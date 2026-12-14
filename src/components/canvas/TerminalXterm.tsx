@@ -4,30 +4,22 @@ import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
 import { api, urlWs } from '@/lib/dados'
 import { duracao, ehAudio, paraWav16k } from '@/lib/audio'
+import { useOpcoesTerminal } from '@/lib/useAparencia'
 import { cn } from '@/lib/utils'
-
-const TEMA = {
-  background: '#0c0c10', foreground: '#e6e6ea', cursor: '#e6e6ea', selectionBackground: '#3a3a4a',
-  black: '#1c1c22', brightBlack: '#80808c', red: '#f0707a', brightRed: '#ff8f97', green: '#7ccf8a', brightGreen: '#98e3a4',
-  yellow: '#e8c06a', brightYellow: '#f5d48a', blue: '#78a6f5', brightBlue: '#9bbdff', magenta: '#c49bf0', brightMagenta: '#d7b6ff',
-  cyan: '#6fcfd6', brightCyan: '#8fe3e9', white: '#d6d6dc', brightWhite: '#ffffff',
-  // barra de rolagem igual à do resto do painel (index.css): pílula fina, sem a borda da régua
-  scrollbarSliderBackground: '#ffffff29', scrollbarSliderHoverBackground: '#ffffff57', scrollbarSliderActiveBackground: '#ffffff70',
-  overviewRulerBorder: '#00000000',
-}
+import { t, tAgente } from '@/lib/idioma'
 
 /** Terminal de verdade: o que se digita vai para o processo no servidor; a tela chega pelo WebSocket. */
 export function TerminalXterm({ id, className }: { id: string; className?: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const [aviso, setAviso] = useState<string | null>(null)
+  // fonte, tamanho e cores: Configurações > Aparência (temas em src/lib/aparencia.ts)
+  const op = useOpcoesTerminal()
+  const atual = useRef<{ term: Terminal; assumir: () => void } | null>(null)
 
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    const term = new Terminal({
-      fontFamily: '"Geist Mono Variable", ui-monospace, Consolas, monospace',
-      fontSize: 12, lineHeight: 1.15, cursorBlink: true, scrollback: 5000, allowProposedApi: true, theme: TEMA, overviewRuler: { width: 6 },
-    })
+    const term = new Terminal({ ...op, lineHeight: 1.15, cursorBlink: true, scrollback: 5000, allowProposedApi: true, overviewRuler: { width: 6 } })
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(el)
@@ -107,18 +99,18 @@ export function TerminalXterm({ id, className }: { id: string; className?: strin
     const ouvir = async (audios: File[]) => {
       for (const [n, arq] of audios.entries()) {
         try {
-          setAviso(`Transcrevendo ${arq.name}…`)
+          setAviso(t('Transcrevendo {arquivo}…', { arquivo: arq.name }))
           const { wav, segundos } = await paraWav16k(arq)
           const r = await fetch(api('/api/transcrever'), { method: 'POST', headers: { 'Content-Type': 'audio/wav' }, body: wav })
           const j = await r.json().catch(() => ({}))
           if (!r.ok) throw new Error(j.erro || `HTTP ${r.status}`)
           if (!vivo) return
           term.focus()
-          term.paste(`${n ? ' ' : ''}[Áudio: ${arq.name} · ${duracao(segundos)}] ${j.texto || '(sem fala)'}`)
+          term.paste((n ? ' ' : '') + tAgente('[Áudio: {arquivo} · {duracao}] {texto}', { arquivo: arq.name, duracao: duracao(segundos), texto: j.texto || tAgente('(sem fala)') }))
           setAviso(null)
         } catch (err) {
           if (!vivo) return
-          setAviso(`Não deu para transcrever ${arq.name}: ${err instanceof Error ? err.message : String(err)}`)
+          setAviso(t('Não deu para transcrever {arquivo}: {erro}', { arquivo: arq.name, erro: err instanceof Error ? err.message : String(err) }))
           await new Promise((ok) => setTimeout(ok, 6000))
           if (vivo) setAviso(null)
         }
@@ -148,7 +140,9 @@ export function TerminalXterm({ id, className }: { id: string; className?: strin
     const aoSair = () => { dona = false }
     term.textarea?.addEventListener('focus', aoFocar)
     term.textarea?.addEventListener('blur', aoSair)
+    atual.current = { term, assumir }
     return () => {
+      atual.current = null
       for (const ev of eventos) window.removeEventListener(ev, marcar, true)
       el.removeEventListener('dragover', sobre)
       el.removeEventListener('drop', soltar)
@@ -161,12 +155,25 @@ export function TerminalXterm({ id, className }: { id: string; className?: strin
       ws?.close()
       term.dispose()
     }
+    // as opções de agora entram ao criar; as mudanças depois chegam pelo efeito abaixo
   }, [id])
+
+  // Aparência mudou com o terminal aberto: cores na hora; letra nova muda quantas colunas cabem, então esta aba refaz o tamanho
+  useEffect(() => {
+    const a = atual.current
+    if (!a) return
+    a.term.options.theme = op.theme
+    a.term.options.minimumContrastRatio = op.minimumContrastRatio
+    if (a.term.options.fontFamily === op.fontFamily && a.term.options.fontSize === op.fontSize) return
+    a.term.options.fontFamily = op.fontFamily
+    a.term.options.fontSize = op.fontSize
+    a.assumir()
+  }, [op])
 
   // a roda fica com o terminal (rolar o histórico): o canvas não anda porque o nó tem a classe nowheel.
   // Nada de stopPropagation aqui: no React ele roda na raiz, antes do xterm, e o terminal parava de rolar.
   return (
-    <div className={cn('relative flex flex-col', className)}>
+    <div className={cn('relative flex flex-col', className)} style={{ background: op.theme.background }}>
       <div ref={ref} className="min-h-0 flex-1" />
       {aviso && <div className="pointer-events-none absolute inset-x-2 bottom-2 z-10 rounded-md border border-border bg-popover/95 px-2 py-1 text-xs text-popover-foreground shadow">{aviso}</div>}
     </div>
