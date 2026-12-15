@@ -2,6 +2,7 @@
 import path from 'node:path'
 import { execFile, spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { desligarBanco } from './banco.mjs'
 
 const RAIZ = fileURLToPath(new URL('..', import.meta.url))
 // conferir em segundo plano não pode abrir a janela de login do Git Credential Manager
@@ -56,7 +57,10 @@ export async function atualizar() {
     if ((await git(['rev-parse', 'HEAD'])).out === antes) { estado = null; atualizando = false; return { ok: true, reiniciou: false } }
     const deps = (await git(['diff', '--name-only', antes, 'HEAD', '--', 'package.json', 'package-lock.json'])).out
     const passos = []
-    if (deps) passos.push(['npm', ['install']])
+    if (deps) {
+      passos.push(['npm', ['install']])
+      await desligarBanco().catch((e) => console.error('[banco]', e.message)) // o npm install pode trocar os programas do Postgres
+    }
     if (process.argv.includes('preview')) passos.push([process.execPath, [process.argv[1], 'build']]) // npm start serve o build
     passos.push([process.execPath, process.argv.slice(1)])
     setTimeout(() => {

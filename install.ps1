@@ -5,7 +5,7 @@
 # O que faz:
 #   1. confere o Git e o Node 22+ (instala pelo winget o que faltar);
 #   2. baixa a Colmeia em %USERPROFILE%\colmeia (se já existe, atualiza);
-#   3. instala as dependências;
+#   3. instala as dependências e o Postgres do login (só desta pasta: não cria serviço no Windows);
 #   4. liga a partida automática ao entrar no Windows, escondida, e sobe agora;
 #   5. abre o painel no navegador, já com a chave de acesso.
 #
@@ -92,19 +92,30 @@
   # npm.cmd: o npm.ps1 não roda com a política padrão do Windows (Restricted)
   try { Rodar npm.cmd @('install', '--no-fund', '--no-audit') 'O npm install falhou' } finally { Pop-Location }
 
+  # O Postgres do login vem no npm install; ele só precisa das DLLs do Visual C++, que quase todo PC já tem.
+  # Sem ele a Colmeia abre igual, só não dá para criar contas: por isso avisa em vez de parar
+  if (-not (Test-Path (Join-Path $pasta 'node_modules\@embedded-postgres\windows-x64\native\bin\postgres.exe'))) {
+    Write-Host '  Aviso: o Postgres do login não veio na instalação. A Colmeia funciona neste PC; para usar login e domínio, rode este comando de novo.' -ForegroundColor DarkYellow
+  } elseif ('vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll' | Where-Object { -not (Test-Path (Join-Path ([Environment]::SystemDirectory) $_)) }) {
+    Passo 'Instalando o Visual C++ da Microsoft, que o Postgres do login usa (o Windows pode pedir permissão)'
+    try { Rodar winget @('install', '--id', 'Microsoft.VCRedist.2015+.x64', '-e', '--silent', '--accept-package-agreements', '--accept-source-agreements') 'O winget não conseguiu instalar' }
+    catch { Write-Host '  Aviso: não deu para instalar. Para usar login e domínio, instale https://aka.ms/vs/17/release/vc_redist.x64.exe e reinicie a Colmeia.' -ForegroundColor DarkYellow }
+  }
+
   if (-not ((Tem 'claude') -or (Tem 'codex') -or (Test-Path (Join-Path $HOME '.local\bin\claude.exe')))) {
     Write-Host '  Aviso: não achei o Claude Code nem o Codex. A Colmeia mostra e conduz esses agentes: instale pelo menos um.' -ForegroundColor DarkYellow
   }
 
   if ($env:COLMEIA_SEM_PARTIDA -eq '1') {
     Write-Host ''
-    Write-Host "Instalada em $pasta. Para subir: cd `"$pasta`"; npm run dev" -ForegroundColor Green
+    Write-Host "Instalada em $pasta. Para subir: cd `"$pasta`"; npm start" -ForegroundColor Green
     return
   }
 
   # 4. Partida automática: escondida, a saída vai para painel.log (UTF-16: o wscript lê nomes de pasta com acento)
   $vbs = Join-Path ([Environment]::GetFolderPath('Startup')) 'Colmeia.vbs'
-  $comando = 'cmd /c node node_modules\vite\bin\vite.js >> painel.log 2>&1'
+  # npm start, e não o modo de desenvolvimento: só ele atende pelo domínio
+  $comando = 'cmd /c npm start >> painel.log 2>&1'
   @(
     "' Sobe a Colmeia escondida ao entrar no Windows; a saida vai para painel.log. Criado pelo install.ps1.",
     'Set sh = CreateObject("WScript.Shell")',
@@ -130,6 +141,7 @@
   Write-Host ''
   Write-Host 'Pronto. A Colmeia está rodando neste PC.' -ForegroundColor Green
   Write-Host "  Painel: $url"
-  Write-Host '  De outro aparelho: Configurações > Outros aparelhos, no próprio painel.'
+  Write-Host '  De outro aparelho: crie a sua conta em Configurações > Pessoas e login; os endereços ficam em Outros aparelhos.'
+  Write-Host '  De qualquer lugar, com um endereço seu: Configurações > Servidor e domínio.'
   Start-Process $url
 }

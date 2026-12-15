@@ -12,6 +12,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), painelAgentes()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // estado do canvas, imagens, cotação e log mudam o tempo todo: não podem recarregar a página
-  server: { host: true, port: porta, strictPort: true, watch: { ignored: ['**/servidor/**', '**/.canvas.json', '**/.regras.md', '**/.canvas-imagens/**', '**/.cotacao', '**/*.log', '**/docs/**'] } },
-  preview: { host: true, port: porta, strictPort: true },
+  // allowedHosts: quem confere o nome do site é a Colmeia (servidor/acesso.mjs), que aceita um domínio novo sem reiniciar
+  server: { host: true, allowedHosts: true, port: porta, strictPort: true, watch: { ignored: ['**/servidor/**', '**/.canvas.json', '**/.regras.md', '**/.canvas-imagens/**', '**/.cotacao', '**/.postgres/**', '**/*.log', '**/docs/**'] } },
+  preview: { host: true, allowedHosts: true, port: porta, strictPort: true },
 })

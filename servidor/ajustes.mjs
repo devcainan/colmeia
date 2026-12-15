@@ -11,7 +11,7 @@ export const PADRAO = {
   agentes: { padrao: 'claude', modeloClaude: 'padrao', modeloCodex: 'padrao', permissoes: 'default', pasta: '', caminhos: { claude: '', codex: '', plink: '' } },
   // português fixo como sempre foi: a detecção automática erra em áudio curto de WhatsApp
   audio: { modelo: 'preciso', idioma: 'pt' },
-  acesso: { quem: 'rede', chaveLocal: false, porta: 5190 },
+  acesso: { quem: 'rede', chaveLocal: false, porta: 5190, dominio: '' },
   dados: { dias: 30, claude: true, codex: true, projetos: [], sessoes: [] },
   // claude/codex null = o valor do plano que está no servidor/precos.json
   custo: { claude: null, codex: null, moeda: 'BRL', cotacao: 'auto', dolar: 5.5, lerUso: true, intervalo: 3 },
@@ -39,7 +39,7 @@ const VALIDA = {
     caminhos: { claude: texto(260, /^[a-z]:[\\/][^"<>|?*]*\.(exe|js)$/i), codex: texto(260, /^[a-z]:[\\/][^"<>|?*]*\.(exe|js)$/i), plink: texto(260, /^[a-z]:[\\/][^"<>|?*]*\.exe$/i) },
   },
   audio: { modelo: um('rapido', 'equilibrado', 'preciso'), idioma: um('auto', 'pt', 'en', 'es') },
-  acesso: { quem: um('rede', 'pc'), chaveLocal: sim, porta: inteiro(1024, 65535) },
+  acesso: { quem: um('rede', 'pc'), chaveLocal: sim, porta: inteiro(1024, 65535), dominio: (v) => (v === '' || (typeof v === 'string' && NOME_DNS.test(v) && !/(^|\.)localhost$/.test(v)) ? v : erro(v)) },
   dados: { dias: um(7, 14, 30, 60, 90), claude: sim, codex: sim, projetos: lista(200, texto(200)), sessoes: lista(5000, texto(100, /^[\w.-]+$/)) },
   custo: {
     claude: ouNulo(numero(0, 100000)), codex: ouNulo(numero(0, 100000)), moeda: um('BRL', 'USD', 'EUR'),
@@ -48,6 +48,8 @@ const VALIDA = {
   backup: { auto: um('nunca', 'dia', 'semana'), guardar: inteiro(1, 30), imagens: sim },
   idioma: { tela: um('pt', 'en', 'es'), agentes: um('igual', 'pt', 'en', 'es') },
 }
+
+const NOME_DNS = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])$/
 
 const ehObjeto = (v) => v && typeof v === 'object' && !Array.isArray(v)
 

@@ -1192,18 +1192,21 @@ function vigiarPresas() {
 
 let httpAtual = null
 /** WebSocket /api/terminais/<id>/ws?chave=... no mesmo servidor do Vite (o HMR usa outro protocolo). valida(chave, ip): a chave lida a cada conexão. */
-export function ligarWebSocket(httpServer, valida) {
+export function ligarWebSocket(httpServer, autoriza) {
   httpAtual = httpServer
   const wss = new WebSocketServer({ noServer: true })
-  httpServer.on('upgrade', (req, socket, head) => {
-    const u = new URL(req.url || '/', 'http://painel')
-    const m = u.pathname.match(/^\/api\/terminais\/([\w-]+)\/ws$/)
-    if (!m) return
-    const origem = req.headers.origin
-    let deFora = false
-    try { deFora = !!origem && new URL(origem).host !== req.headers.host } catch { deFora = true }
-    const t = terminais.get(m[1])
-    if (deFora || !valida(u.searchParams.get('chave'), req.socket.remoteAddress) || !t) { socket.destroy(); return }
-    wss.handleUpgrade(req, socket, head, (ws) => conectar(t, ws))
+  httpServer.on('upgrade', async (req, socket, head) => {
+    socket.on('error', () => {}) // caiu enquanto a entrada é conferida no banco
+    // um erro solto aqui encerra a Colmeia: um endereço como "//", que não é endereço, bastava
+    try {
+      const u = new URL(req.url || '/', 'http://painel')
+      const m = u.pathname.match(/^\/api\/terminais\/([\w-]+)\/ws$/)
+      if (!m) return
+      const origem = req.headers.origin
+      const deFora = !!origem && new URL(origem).host !== req.headers.host
+      const t = terminais.get(m[1])
+      if (deFora || !t || !(await autoriza(req))) { socket.destroy(); return }
+      wss.handleUpgrade(req, socket, head, (ws) => conectar(t, ws))
+    } catch { socket.destroy() }
   })
 }

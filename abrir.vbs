@@ -27,7 +27,7 @@ End Function
 
 If Not noAr() Then
   sh.CurrentDirectory = pasta
-  sh.Run "cmd /c node node_modules\vite\bin\vite.js >> painel.log 2>&1", 0, False
+  sh.Run "cmd /c npm start >> painel.log 2>&1", 0, False
   For i = 1 To 90
     WScript.Sleep 1000
     If noAr() Then Exit For

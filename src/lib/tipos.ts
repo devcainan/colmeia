@@ -139,7 +139,7 @@ export interface Ajustes {
   nome: { nome: string; cor: string }
   agentes: { padrao: 'claude' | 'codex'; modeloClaude: 'padrao' | 'opus' | 'sonnet' | 'haiku'; modeloCodex: string; permissoes: 'default' | 'acceptEdits'; pasta: string; caminhos: { claude: string; codex: string; plink: string } }
   audio: { modelo: 'rapido' | 'equilibrado' | 'preciso'; idioma: 'auto' | 'pt' | 'en' | 'es' }
-  acesso: { quem: 'rede' | 'pc'; chaveLocal: boolean; porta: number }
+  acesso: { quem: 'rede' | 'pc'; chaveLocal: boolean; porta: number; dominio: string }
   dados: { dias: 7 | 14 | 30 | 60 | 90; claude: boolean; codex: boolean; projetos: string[]; sessoes: string[] }
   custo: { claude: number | null; codex: number | null; moeda: 'BRL' | 'USD' | 'EUR'; cotacao: 'auto' | 'fixa'; dolar: number; lerUso: boolean; intervalo: 1 | 3 | 10 }
   backup: { auto: 'nunca' | 'dia' | 'semana'; guardar: number; imagens: boolean }

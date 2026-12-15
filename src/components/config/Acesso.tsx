@@ -9,7 +9,7 @@ import { local, t } from '@/lib/idioma'
 import type { Ajustes } from '@/lib/tipos'
 import { Aviso, Chave, Linha, Nota, Opcoes, Secao, type Recado } from './pecas'
 
-type Acesso = { ip: string; onde: string; ok: boolean; motivo: 'chave' | 'pc' | null; vezes: number; quando: number }
+type Acesso = { ip: string; onde: string; ok: boolean; motivo: 'chave' | 'codigo' | 'pc' | null; vezes: number; quando: number }
 const TAILSCALE = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./
 const nestePc = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 
@@ -24,11 +24,12 @@ function quando(tm: number) {
 function oQueFoi(a: Acesso) {
   if (a.ok) return a.onde
   if (a.motivo === 'pc') return a.vezes > 1 ? t('Recusado: só este PC abre ({n} vezes)', { n: a.vezes }) : t('Recusado: só este PC abre')
+  if (a.motivo === 'codigo') return t('Login ou código errado ({n}) · {onde}', { n: a.vezes, onde: a.onde })
   return a.vezes > 1 ? t('{n} tentativas sem a chave certa · {onde}', { n: a.vezes, onde: a.onde }) : t('{n} tentativa sem a chave certa · {onde}', { n: a.vezes, onde: a.onde })
 }
 
-export function Acesso({ ajustes }: { ajustes: Ajustes }) {
-  const { quem, chaveLocal, porta } = ajustes.acesso
+export function Acesso({ ajustes, contas }: { ajustes: Ajustes; contas: boolean }) {
+  const { quem, chaveLocal, porta, dominio } = ajustes.acesso
   const chave = chaveDoPainel()
   const [ver, setVer] = useState(false)
   const [lista, setLista] = useState<Acesso[] | null>(null)
@@ -82,14 +83,15 @@ export function Acesso({ ajustes }: { ajustes: Ajustes }) {
         <div className="flex flex-wrap items-center gap-2">
           <KeyRound className="size-4 text-muted-foreground" aria-hidden />
           <span className="flex-1 text-sm font-medium">{t('Chave de acesso')}</span>
-          <Button size="sm" variant="ghost" aria-pressed={ver} onClick={() => setVer(!ver)}>{ver ? <EyeOff /> : <Eye />}{ver ? t('Esconder') : t('Mostrar')}</Button>
+          <Button size="sm" variant="ghost" aria-pressed={ver} disabled={!chave} onClick={() => setVer(!ver)}>{ver ? <EyeOff /> : <Eye />}{ver ? t('Esconder') : t('Mostrar')}</Button>
           <Button size="sm" variant="outline" disabled={doAmbiente} onClick={gerar}><RefreshCw />{t('Gerar chave nova')}</Button>
         </div>
         <code className="font-mono text-xs break-all" aria-label={ver ? t('Chave de acesso') : t('Chave de acesso escondida')}>{ver ? chave : '•'.repeat(chave.length)}</code>
+        {contas && <Nota>{t('Com login ligado, a chave só abre neste PC, e os agentes a usam para falar com a Colmeia. De fora, cada pessoa entra com o login dela.')}</Nota>}
         {doAmbiente && <Nota>{t('A chave vem da variável PAINEL_CHAVE do PC: para trocar, mude lá e reinicie a Colmeia.')}</Nota>}
       </div>
-      <Linha rotulo={t('Quem pode abrir')} dica={quem === 'pc' ? t('Celular e outros PCs não abrem, nem com a chave. Neste PC, abra por localhost.') : t('Aparelhos da rede local e do Tailscale abrem com a chave.')}>
-        <Opcoes rotulo={t('Quem pode abrir')} valor={quem} aoMudar={(v) => void gravar({ quem: v })} opcoes={[['pc', t('Só este PC')], ['rede', t('Este PC e a rede')]] as const} />
+      <Linha rotulo={t('Quem pode abrir')} dica={quem === 'pc' ? (dominio ? t('De fora, só pelo domínio. Neste PC, abra por localhost.') : t('Celular e outros PCs não abrem, nem com a chave. Neste PC, abra por localhost.')) : contas ? t('Aparelhos da rede local e do Tailscale abrem com login.') : t('Aparelhos da rede local e do Tailscale abrem com a chave.')}>
+        <Opcoes rotulo={t('Quem pode abrir')} valor={quem} aoMudar={(v) => void gravar({ quem: v })} opcoes={[['pc', dominio ? t('Este PC e o domínio') : t('Só este PC')], ['rede', t('Este PC e a rede')]] as const} />
       </Linha>
       {!nestePc && quem === 'rede' && (
         <p className="flex items-start gap-2 text-xs text-muted-foreground">
@@ -98,7 +100,7 @@ export function Acesso({ ajustes }: { ajustes: Ajustes }) {
         </p>
       )}
       <Linha rotulo={t('Pedir a chave também neste PC')} dica={t('Desligado, quem abre pelo 127.0.0.1 vê a lista de sessões sem a chave. Terminais e Configurações pedem a chave sempre.')}>
-        <Chave ligado={chaveLocal} aoMudar={(v) => void gravar({ chaveLocal: v })} rotulo={t('Pedir a chave também neste PC')} />
+        <Chave ligado={chaveLocal || contas || !!dominio} aoMudar={(v) => void gravar({ chaveLocal: v })} rotulo={t('Pedir a chave também neste PC')} />
       </Linha>
       <Linha rotulo={t('Porta')} dica={portaAgora && portaAgora !== porta
         ? t('A Colmeia está na {agora}; a {nova} vale depois de reiniciar. Endereços e atalhos salvos com a porta antiga param de abrir.', { agora: portaAgora, nova: porta })

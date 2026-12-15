@@ -25,14 +25,19 @@
     "lucide-react": "^1.67.0",
     "motion": "^14.9.0",
     "node-pty": "^1.1.0",
+    "pg": "^8.23.1",
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "recharts": "^3.8.0",
     "shadcn": "^4.23.0",
     "tw-animate-css": "^1.4.0",
+    "uqr": "0.1.3",
     "ws": "^8.22.1",
     "zod": "^4.6.7"
+  },
+  "optionalDependencies": {
+    "@embedded-postgres/windows-x64": "18.7.0-beta.19"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.4",
@@ -45,6 +50,7 @@
     "vite": "^8.3.5"
   },
   "allowScripts": {
-    "node-pty@1.1.0": true
+    "node-pty@1.1.0": true,
+    "@embedded-postgres/windows-x64": false
   }
 }

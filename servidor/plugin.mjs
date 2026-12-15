@@ -10,7 +10,11 @@ import { iniciarUsoDoPlano, usoDoPlano } from './uso-plano.mjs'
 import { iniciarAtualizacao, atualizacao, atualizar, conferirAgora, versaoAtual } from './atualizar.mjs'
 import { acessos, esquecerAcesso, linhaDoPc } from './putty-acesso.mjs'
 import { transcrever, estadoTranscritor, baixarTranscritor, apagarTranscritor } from './transcrever.mjs'
-import { anotarAcesso, arquivoProibido, chaveAtual, chaveCerta, chaveDoAmbiente, chaveValida, ehLocal, gerarChaveNova, ultimosAcessos, vigiarConexoes } from './acesso.mjs'
+import { arquivoProibido, chaveAtual, chaveCerta, chaveDoAmbiente, deOndeVeio, gerarChaveNova, ultimosAcessos, vigiarConexoes } from './acesso.mjs'
+import { leSemChave, quemPede, rotasEntrada } from './porteiro.mjs'
+import { ligarBanco } from './banco.mjs'
+import { temContas } from './contas.mjs'
+import { conferirDominio, receberSinal } from './dominio.mjs'
 import { ajustes, mudarAjustes } from './ajustes.mjs'
 import { iniciarBackup, rotasBackup } from './backup.mjs'
 
@@ -121,7 +125,7 @@ async function rotasWidgets(req, res, u) {
 }
 
 // Terminais abrem processos: exigem a chave sempre, até no 127.0.0.1 (outro site no navegador não a conhece)
-async function rotasTerminais(req, res, u) {
+async function rotasTerminais(req, res, u, q) {
   const m = u.pathname.match(/^\/api\/terminais\/([\w-]+)(?:\/(\w+))?$/)
   try {
     if (/^\/api\/(blocos|ligacoes)/.test(u.pathname)) return await rotasBlocos(req, res, u)
@@ -130,7 +134,7 @@ async function rotasTerminais(req, res, u) {
     if (u.pathname === '/api/terminais' && req.method === 'GET') return json(res, T.lista())
     if (u.pathname === '/api/terminais' && req.method === 'POST') return json(res, T.criar(await lerCorpo(req)))
     if (u.pathname === '/api/lider' && req.method === 'POST') return json(res, T.criarLider(await lerCorpo(req)))
-    if (u.pathname === '/api/atualizar' && req.method === 'POST') return json(res, await atualizar())
+    if (u.pathname === '/api/atualizar' && req.method === 'POST') return q.dono ? json(res, await atualizar()) : json(res, { erro: SO_DONO }, 403)
     if (u.pathname === '/api/migrar' && req.method === 'POST') { const c = await lerCorpo(req); return json(res, await T.migrar(c.sessao, c.pai ? String(c.pai) : null)) }
     const dono = u.pathname.match(/^\/api\/donos\/([\w-]+)$/)
     if (dono && req.method === 'PUT') { const c = await lerCorpo(req); return json(res, T.marcarDono(dono[1], c.terminal ?? null)) }
@@ -148,9 +152,14 @@ async function rotasTerminais(req, res, u) {
     if (u.pathname === '/api/transcritor' && req.method === 'DELETE') return json(res, await apagarTranscritor())
     // Configurações > Agentes: Claude, Codex e plink procurados agora
     if (u.pathname === '/api/programas' && req.method === 'GET') return json(res, T.programas())
-    // Configurações > Acesso: só com a chave de agora (a trocada, aceita do próprio PC para os agentes abertos, não serve)
-    if (u.pathname.startsWith('/api/acesso')) {
-      if (!chaveCerta(u.searchParams.get('chave'))) return json(res, { erro: 'chave inválida' }, 401)
+    // Configurações > Acesso e Servidor: o dono logado ou a chave de agora (a trocada, aceita do próprio PC para os agentes abertos, não serve)
+    if (u.pathname.startsWith('/api/acesso') || u.pathname === '/api/dominio') {
+      if (!q.pessoa?.dono && !(q.porChave && chaveCerta(q.chave))) return json(res, { erro: q.pessoa ? SO_DONO : 'chave inválida' }, q.pessoa ? 403 : 401)
+      if (u.pathname === '/api/dominio' && req.method === 'GET') return json(res, { producao: q.producao, sistema: process.platform, porta: req.socket.localPort })
+      if (u.pathname === '/api/dominio' && req.method === 'POST') {
+        const { dominio } = ajustes().acesso
+        return dominio ? json(res, await conferirDominio(dominio)) : json(res, { erro: 'escreva o domínio primeiro' }, 400)
+      }
       if (u.pathname === '/api/acesso' && req.method === 'GET') return json(res, { acessos: ultimosAcessos(), chaveDoAmbiente: chaveDoAmbiente() })
       if (u.pathname === '/api/acesso/chave' && req.method === 'POST') return json(res, { chave: gerarChaveNova(req.socket) })
     }
@@ -159,7 +168,7 @@ async function rotasTerminais(req, res, u) {
     if (u.pathname === '/api/putty/acesso' && req.method === 'DELETE') { esquecerAcesso(String((await lerCorpo(req)).sessao || '')); return json(res, { ok: true }) }
     if (u.pathname === '/api/putty/atalho' && req.method === 'POST') return json(res, T.criarAtalho(String((await lerCorpo(req)).sessao || '')))
     if (u.pathname === '/api/config' && req.method === 'GET') {
-      return json(res, { regras: T.regrasAtuais(), padrao: T.regrasPadrao(), personalizadas: T.regrasAtuais() !== T.regrasPadrao(), enderecos: enderecosDaRede(), versao: await versaoAtual() })
+      return json(res, { regras: T.regrasAtuais(), padrao: T.regrasPadrao(), personalizadas: T.regrasAtuais() !== T.regrasPadrao(), enderecos: enderecosDaRede(), contas: temContas(), dono: q.dono, versao: await versaoAtual() })
     }
     if (u.pathname === '/api/config/conferir' && req.method === 'POST') return json(res, { atualizacao: await conferirAgora(T.avisarJa) })
     // excluir sessão fechada: a conversa e os dados dela vão para a Lixeira
@@ -170,7 +179,11 @@ async function rotasTerminais(req, res, u) {
     if (u.pathname.startsWith('/api/canvas/backup')) return await rotasBackup(req, res, u)
     // ajustes de todos os aparelhos (Configurações): o PUT manda só a parte que mudou
     if (u.pathname === '/api/ajustes' && req.method === 'GET') return json(res, ajustes())
-    if (u.pathname === '/api/ajustes' && req.method === 'PUT') return json(res, mudarAjustes(await lerCorpo(req)))
+    if (u.pathname === '/api/ajustes' && req.method === 'PUT') {
+      const parte = await lerCorpo(req)
+      if (parte?.acesso && !q.dono) return json(res, { erro: SO_DONO }, 403)
+      return json(res, mudarAjustes(parte))
+    }
     if (m && !m[2] && req.method === 'DELETE') return T.fechar(m[1]) ? json(res, { ok: true }) : json(res, { erro: 'terminal não encontrado' }, 404)
     if (m && !m[2] && req.method === 'PATCH') {
       const c = await lerCorpo(req)
@@ -200,21 +213,30 @@ async function rotasTerminais(req, res, u) {
   return json(res, { erro: 'rota desconhecida' }, 404)
 }
 
-function rotas() {
-  return (req, res, next) => {
+const SO_DONO = 'só o dono da Colmeia mexe nisto'
+const SO_PRODUCAO = 'Esta Colmeia esta no modo de desenvolvimento, que nao abre pelo dominio. No servidor, rode: npm start'
+
+/** producao: no ar pelo npm start (a página pronta). O modo de desenvolvimento do Vite não foi feito para a internet. */
+function rotas(producao) {
+  const atender = async (req, res, next) => {
+    const via = deOndeVeio(req)
+    if (!via) return json(res, { erro: 'esta Colmeia não atende por este endereço' }, 403)
+    const sinal = /^\/api\/sinal\/([0-9a-f]{32})$/.exec(req.url || '')
+    if (sinal) return receberSinal(sinal[1]) ? json(res, { ok: true }) : json(res, { erro: 'rota desconhecida' }, 404)
+    if (via === 'dominio' && !producao) { res.statusCode = 503; res.setHeader('Content-Type', 'text/plain; charset=utf-8'); return res.end(SO_PRODUCAO) }
     if (!req.url?.startsWith('/api/')) return arquivoProibido(req.url) ? json(res, { erro: 'não encontrado' }, 404) : next()
     const u = new URL(req.url, 'http://painel')
-    const ip = req.socket?.remoteAddress || ''
-    // a chave lida a cada pedido: trocada nas Configurações, vale na hora
-    const comChave = chaveValida(u.searchParams.get('chave'), ip)
-    anotarAcesso(ip, req.headers['user-agent'], comChave)
-    if (/^\/api\/(terminais|lider|canvas|blocos|ligacoes|formas|migrar|widgets|donos|atualizar|config|handoff|putty|transcrever|sessoes|ajustes|transcritor|programas|acesso)/.test(u.pathname)) {
+    // a chave e o login conferidos a cada pedido: trocada a chave ou removida a pessoa, vale na hora
+    const q = { ...(await quemPede(req)), producao }
+    const comChave = q.entra
+    if (/^\/api\/(entrar|sair|convite|pessoas)(\/|$)/.test(u.pathname)) return rotasEntrada(req, res, u, q, { json, lerCorpo })
+    if (/^\/api\/(terminais|lider|canvas|blocos|ligacoes|formas|migrar|widgets|donos|atualizar|config|handoff|putty|transcrever|sessoes|ajustes|transcritor|programas|acesso|dominio)/.test(u.pathname)) {
       if (!comChave) return json(res, { erro: 'chave inválida' }, 401)
       // criar, apagar, ligar e desfazer aparecem na hora nos navegadores (antes esperavam o lote de 0,7 s)
-      return rotasTerminais(req, res, u).finally(() => { if (req.method !== 'GET') T.avisarJa() })
+      return rotasTerminais(req, res, u, q).finally(() => { if (req.method !== 'GET') T.avisarJa() })
     }
     // leitura sem chave só do próprio PC, e só se as Configurações não pedirem a chave também aqui
-    if ((!ehLocal(ip) || ajustes().acesso.chaveLocal) && !comChave) return json(res, { erro: 'chave inválida' }, 401)
+    if (!comChave && !leSemChave(q)) return json(res, { erro: 'chave inválida' }, 401)
 
     if (u.pathname === '/api/agentes') return json(res, tudo())
     if (u.pathname === '/api/historico') return json(res, historico())
@@ -241,6 +263,7 @@ function rotas() {
     }
     return json(res, { erro: 'rota desconhecida' }, 404)
   }
+  return (req, res, next) => { atender(req, res, next).catch(next) }
 }
 
 function enderecosDaRede() {
@@ -249,15 +272,25 @@ function enderecosDaRede() {
 }
 
 export function painelAgentes() {
-  const ligar = (server) => {
+  const ligar = (producao) => (server) => {
     chaveAtual()
+    ligarBanco().catch(() => {}) // o erro aparece em Configurações > Pessoas e login
     iniciar()
     T.iniciarTerminais({ porPid: sessaoPorPid, aberta: sessaoAberta, continua: continuacao })
     iniciarUsoDoPlano()
     iniciarBackup()
     iniciarAtualizacao(T.avisarJa)
-    if (server.httpServer) { vigiarConexoes(server.httpServer); T.ligarWebSocket(server.httpServer, chaveValida) }
-    server.middlewares.use(rotas())
+    if (server.httpServer) {
+      vigiarConexoes(server.httpServer)
+      // antes dos outros ouvintes: vale também para o WebSocket do Vite. No npm start só há o dos terminais: outro pedido
+      // não teria quem respondesse e a conexão ficaria aberta para sempre
+      server.httpServer.prependListener('upgrade', (req, socket) => {
+        const via = deOndeVeio(req)
+        if (!via || (producao ? !req.url?.startsWith('/api/terminais/') : via === 'dominio')) socket.destroy()
+      })
+      T.ligarWebSocket(server.httpServer, async (req) => !req.socket.destroyed && (await quemPede(req)).entra)
+    }
+    server.middlewares.use(rotas(producao))
     server.httpServer?.once('listening', () => {
       const porta = server.httpServer.address()?.port
       setTimeout(() => {
@@ -269,7 +302,7 @@ export function painelAgentes() {
   }
   return {
     name: 'painel-agentes',
-    configureServer: ligar,
-    configurePreviewServer: ligar,
+    configureServer: ligar(false),
+    configurePreviewServer: ligar(true),
   }
 }

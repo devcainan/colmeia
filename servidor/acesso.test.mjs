@@ -50,7 +50,9 @@ test('chave da variável PAINEL_CHAVE não se troca pela tela', () => {
 
 test('a página não serve os arquivos da Colmeia: .chave, .canvas.json, logs...', () => {
   for (const u of ['/.chave', '/.chave?raw', '/%2Echave', '/.CHAVE', '/.chave::$DATA', '/.ajustes.json', '/.acessos.json', '/.canvas-imagens/a.png',
-    '/@fs/C:/Users/x/colmeia/.chave', '/painel.log', '/teste-erro.log', '/PAINEL.LOG.', '/.git/config', '/%E0%A4%A', '/DEMANDAS.md', '/docs/planos/ux.md', '/README.MD.']) assert.ok(A.arquivoProibido(u), u)
+    '/@fs/C:/Users/x/colmeia/.chave', '/painel.log', '/teste-erro.log', '/PAINEL.LOG.', '/.git/config', '/%E0%A4%A', '/DEMANDAS.md', '/docs/planos/ux.md', '/README.MD.',
+    // o Vite junta as barras repetidas; quem lê como URL acha que ".chave" é o nome do site
+    '//.chave', '///.chave', '/\\.chave', '/\\/.chave', '//%2echave', '/\\%2epostgres/senha', '//painel.log', '//.postgres/dados/PG_VERSION', 'http://x//.chave']) assert.ok(A.arquivoProibido(u), u)
   for (const u of ['/', '/?chave=abc', '/src/main.tsx', '/node_modules/.vite/deps/react.js?v=1', '/@vite/client', '/src/lib/catalog.ts', '/favicon.svg']) assert.ok(!A.arquivoProibido(u), u)
 })
 

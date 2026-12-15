@@ -1,11 +1,10 @@
 import { useCallback, useMemo, useState } from 'react'
-import { KeyRound } from 'lucide-react'
-import { Card } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { useAgentes } from '@/lib/dados'
 import { LinguaAtual, definirLingua, lingua } from '@/lib/idioma'
-import { t, tj } from '@/lib/idioma'
+import { t } from '@/lib/idioma'
+import { conviteDoEndereco } from '@/lib/entrada'
 import { useAparencia, useTema } from '@/lib/useAparencia'
 import { cn } from '@/lib/utils'
 import type { Agente } from '@/lib/tipos'
@@ -16,6 +15,7 @@ import { Kpis } from '@/components/painel/Kpis'
 import { SalaDeControle } from '@/components/painel/SalaDeControle'
 import { Porcentagens } from '@/components/painel/Porcentagens'
 import { Canvas } from '@/components/canvas/Canvas'
+import { Entrada } from '@/components/Entrada'
 import { Configuracoes } from '@/components/painel/Configuracoes'
 import { useAvisos } from '@/components/config/Avisos'
 import { LAYOUT, TituloTrilho, Topo, lerEstilo, type Estilo } from '@/components/topo/estilos'
@@ -66,17 +66,7 @@ export default function App() {
     setAba('canvas')
   }
 
-  if (semChave) {
-    return (
-      <div className="grid min-h-screen place-items-center p-6">
-        <Card className="max-w-md items-center gap-3 p-8 text-center">
-          <KeyRound className="size-6 text-muted-foreground" />
-          <h1 className="font-medium">{t('Chave do painel necessária')}</h1>
-          <p className="text-sm text-muted-foreground">{tj('Abra pelo endereço com {chave} que aparece no terminal ao rodar {comando}.', { chave: <code className="font-mono">?chave=</code>, comando: <code className="font-mono">npm run dev</code> })}</p>
-        </Card>
-      </div>
-    )
-  }
+  if (semChave || conviteDoEndereco()) return <Entrada />
 
   const naTela = aba === 'canvas'
   return (

@@ -13,3 +13,4 @@ site/dist
 .backups/
 .acessos.json
 .git-quebrado-*/
+.postgres/

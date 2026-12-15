@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import fs from 'node:fs'
 import os from 'node:os'
-import { extrasDoAgente, LIBERADAS, EQUIPE, pedidoColado, promptDoLider, pastaOuReserva, lerSessoesPutty, criar, comandoPutty } from './terminais.mjs'
+import http from 'node:http'
+import net from 'node:net'
+import { extrasDoAgente, LIBERADAS, EQUIPE, pedidoColado, promptDoLider, pastaOuReserva, lerSessoesPutty, criar, comandoPutty, ligarWebSocket } from './terminais.mjs'
 
 test('pedidoColado manda ler o arquivo e avisa a pasta trocada e as checklists', () => {
   const p = pedidoColado({ arquivo: 'C:/h/x.md', pastaOriginal: 'D:/nao/existe', pastaUsada: 'C:/Users/TI', checklists: [{ id: 'b1', titulo: 'Deploy' }], lingua: 'pt' })
@@ -155,4 +157,17 @@ test('programa: caminho das Configurações (achado ou não) ou o primeiro que a
       assert.equal(p.achou, true)
     } finally { process.env.PATH = antes }
   } finally { fs.rmSync(pasta, { recursive: true, force: true }) }
+})
+
+test('pedido de WebSocket com endereço que não é endereço cai sozinho, sem derrubar a Colmeia', async () => {
+  const srv = http.createServer()
+  ligarWebSocket(srv, async () => { throw new Error('o banco caiu') })
+  await new Promise((ok) => srv.listen(0, '127.0.0.1', ok))
+  const cai = (alvo) => new Promise((ok) => {
+    const s = net.connect(srv.address().port, '127.0.0.1', () => s.write(`GET ${alvo} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n`))
+    s.on('error', () => {}).once('close', () => ok(true)).setTimeout(2000, () => { ok(false); s.destroy() })
+  })
+  assert.ok(await cai('//'))
+  assert.ok(await cai('/api/terminais/nao-existe/ws'))
+  srv.close()
 })

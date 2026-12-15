@@ -8,7 +8,7 @@ import { t } from '@/lib/idioma'
 import { cn } from '@/lib/utils'
 
 export type Recado = { texto: string; erro?: boolean } | null
-export type Config = { regras: string; padrao: string; enderecos: string[]; versao: { commit: string; data: string; titulo: string } | null }
+export type Config = { regras: string; padrao: string; enderecos: string[]; contas: boolean; dono: boolean; versao: { commit: string; data: string; titulo: string } | null }
 
 export function Secao({ id, Icone, titulo, descricao, acao, children }: { id: string; Icone: LucideIcon; titulo: string; descricao: ReactNode; acao?: ReactNode; children: ReactNode }) {
   return (

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
-  Archive, ArrowRightLeft, AudioLines, Bell, Bot, ChevronLeft, ChevronRight, Cpu, Database, GitCommitHorizontal, Keyboard, Languages, Palette, Server, ShieldCheck,
-  Smartphone, Wallet, Workflow, type LucideIcon,
+  Archive, ArrowRightLeft, AudioLines, Bell, Bot, ChevronLeft, ChevronRight, Cpu, Database, GitCommitHorizontal, Globe, Keyboard, Languages, Palette, Server, ShieldCheck,
+  Smartphone, Users, Wallet, Workflow, type LucideIcon,
 } from 'lucide-react'
 import { Acesso } from '@/components/config/Acesso'
 import { Agentes } from '@/components/config/Agentes'
@@ -15,7 +15,9 @@ import { CanvasAba } from '@/components/config/CanvasAba'
 import { Contexto } from '@/components/config/Contexto'
 import { Custo } from '@/components/config/Custo'
 import { Dados } from '@/components/config/Dados'
+import { Dominio } from '@/components/config/Dominio'
 import { Idioma } from '@/components/config/Idioma'
+import { Pessoas } from '@/components/config/Pessoas'
 import { Regras } from '@/components/config/Regras'
 import { Servidores } from '@/components/config/Servidores'
 import { Versao } from '@/components/config/Versao'
@@ -46,16 +48,17 @@ type Props = {
 export function Configuracoes({ dados, handoff, atualizacao, ajustes, abrirServidor, estilo, setEstilo, tema, setTema }: Props) {
   const [cfg, setCfg] = useState<Config | null>(null)
   const [erro, setErro] = useState<string | null>(null)
+  const [releitura, setReleitura] = useState(0) // criar a conta do dono muda o que Outros aparelhos e Acesso mostram
   const [ativa, setAtiva] = usePreferencia('config-aba', 'aparencia')
 
   // as regras padrão vêm no idioma dos agentes: trocou o idioma, relê
   const linguaAgentes = `${ajustes.idioma.tela}-${ajustes.idioma.agentes}`
   useEffect(() => {
     enviar<Config>('GET', '/api/config').then(setCfg).catch((e) => setErro((e as Error).message))
-  }, [linguaAgentes])
+  }, [linguaAgentes, releitura])
 
   // a ordem do menu: o que mais se mexe em cima, Versão no fim
-  const abas: { id: string; rotulo: string; Icone: LucideIcon; tela: () => ReactNode }[] = [
+  const todas: { id: string; rotulo: string; Icone: LucideIcon; tela: () => ReactNode }[] = [
     { id: 'aparencia', rotulo: t('Aparência'), Icone: Palette, tela: () => <Aparencia estilo={estilo} setEstilo={setEstilo} tema={tema} setTema={setTema} ajustes={ajustes} /> },
     { id: 'avisos', rotulo: t('Avisos'), Icone: Bell, tela: () => <Avisos ajustes={ajustes} /> },
     { id: 'canvas', rotulo: 'Canvas', Icone: Workflow, tela: () => <CanvasAba ajustes={ajustes} /> },
@@ -65,14 +68,18 @@ export function Configuracoes({ dados, handoff, atualizacao, ajustes, abrirServi
     { id: 'contexto', rotulo: t('Passagem de contexto'), Icone: ArrowRightLeft, tela: () => <Contexto handoff={handoff} /> },
     { id: 'audio', rotulo: t('Áudio para texto'), Icone: AudioLines, tela: () => <Audio ajustes={ajustes} /> },
     { id: 'servidores', rotulo: t('Servidores'), Icone: Server, tela: () => <Servidores abrirServidor={abrirServidor} /> },
-    { id: 'aparelhos', rotulo: t('Outros aparelhos'), Icone: Smartphone, tela: () => <Aparelhos enderecos={cfg?.enderecos ?? null} /> },
-    { id: 'acesso', rotulo: t('Acesso e segurança'), Icone: ShieldCheck, tela: () => <Acesso ajustes={ajustes} /> },
+    { id: 'aparelhos', rotulo: t('Outros aparelhos'), Icone: Smartphone, tela: () => <Aparelhos enderecos={cfg?.enderecos ?? null} contas={!!cfg?.contas} dominio={ajustes.acesso.dominio} /> },
+    { id: 'pessoas', rotulo: t('Pessoas e login'), Icone: Users, tela: () => <Pessoas ajustes={ajustes} aoCriarDono={() => setReleitura((n) => n + 1)} /> },
+    { id: 'dominio', rotulo: t('Servidor e domínio'), Icone: Globe, tela: () => <Dominio ajustes={ajustes} irPara={irPara} /> },
+    { id: 'acesso', rotulo: t('Acesso e segurança'), Icone: ShieldCheck, tela: () => <Acesso ajustes={ajustes} contas={!!cfg?.contas} /> },
     { id: 'dados', rotulo: t('Dados e período'), Icone: Database, tela: () => <Dados ajustes={ajustes} dados={dados} /> },
     { id: 'custo', rotulo: t('Plano e custo'), Icone: Wallet, tela: () => <Custo ajustes={ajustes} dados={dados} /> },
     { id: 'backup', rotulo: t('Backup'), Icone: Archive, tela: () => <Backup ajustes={ajustes} /> },
     { id: 'idioma', rotulo: t('Idioma'), Icone: Languages, tela: () => <Idioma ajustes={ajustes} /> },
     { id: 'versao', rotulo: t('Versão'), Icone: GitCommitHorizontal, tela: () => <Versao versao={cfg?.versao ?? null} atualizacao={atualizacao} carregando={!cfg} /> },
   ]
+  // o servidor só deixa o dono mexer nestas duas
+  const abas = cfg?.dono === false ? todas.filter((a) => a.id !== 'dominio' && a.id !== 'acesso') : todas
   const aba = abas.find((a) => a.id === ativa) ?? abas[0]
   const ant = abas[abas.indexOf(aba) - 1], prox = abas[abas.indexOf(aba) + 1]
   const irPara = (id: string) => { setAtiva(id); window.scrollTo({ top: 0 }) }

@@ -66,7 +66,7 @@ Feito e testado no Windows 10 com Node 24, Claude Code e Codex instalados.
 irm https://raw.githubusercontent.com/devcainan/colmeia/main/install.ps1 | iex
 ```
 
-Ele instala o Git e o Node 22+ pelo winget se faltarem, clona em `%USERPROFILE%\colmeia` (mude com `$env:COLMEIA_PASTA`), roda o `npm install`, põe a Colmeia para subir sozinha quando você entra no Windows e abre o navegador já com a chave. Rodar de novo atualiza a pasta sem apagar nada. Para só instalar, sem ligar a partida: `$env:COLMEIA_SEM_PARTIDA='1'` antes. macOS e Linux ainda não têm instalador.
+Ele instala o Git e o Node 22+ pelo winget se faltarem, clona em `%USERPROFILE%\colmeia` (mude com `$env:COLMEIA_PASTA`), roda o `npm install` (que já traz o Postgres do login, só para esta pasta: sem instalador à parte, sem serviço no Windows e sem pedir administrador), põe a Colmeia para subir sozinha quando você entra no Windows e abre o navegador já com a chave. Rodar de novo atualiza a pasta sem apagar nada. Para só instalar, sem ligar a partida: `$env:COLMEIA_SEM_PARTIDA='1'` antes. macOS e Linux ainda não têm instalador.
 
 **À mão:**
 
@@ -74,8 +74,10 @@ Ele instala o Git e o Node 22+ pelo winget se faltarem, clona em `%USERPROFILE%\
 git clone https://github.com/devcainan/colmeia.git
 cd colmeia
 npm install
-npm run dev
+npm start
 ```
+
+Para mexer no código com a página recarregando sozinha, use `npm run dev`. Esse modo não atende pelo domínio.
 
 O terminal mostra o endereço com a chave, por exemplo `http://192.168.0.10:5190/?chave=...`. Em **Configurações > Outros aparelhos** ficam os endereços deste PC (rede local e Tailscale), cada um com o botão de copiar.
 
@@ -86,16 +88,34 @@ O terminal mostra o endereço com a chave, por exemplo `http://192.168.0.10:5190
 **Configurações** (a engrenagem no topo):
 - **Aparência**: tema claro ou escuro e o estilo do topo, só para este aparelho.
 - **Servidores**: as sessões salvas no PuTTY, quais já entram sem senha e com que login. Cada uma tem *Abrir no canvas* (um Claude com o PuTTY ligado, ou vai até o par que já existe), *Atalho* (cria o atalho na Área de Trabalho) e *Esquecer o login* (volta a pedir senha). Também mostra a chave SSH deste PC, para liberar à mão em outro servidor.
-- **Outros aparelhos**: os endereços com a chave, para copiar.
+- **Outros aparelhos**: os endereços para copiar. Sem contas, cada um leva a chave; com contas, quem abre entra com o login.
+- **Pessoas e login** e **Servidor e domínio**: veja [Login e domínio](#login-e-domínio).
+- **Acesso e segurança**: a chave, quem pode abrir, a porta e os últimos acessos de fora.
 - **Regras dos agentes** e **Passagem de contexto**: como antes.
 - **Versão**: o commit em uso, *Procurar agora* no GitHub e o botão *Atualizar* quando há versão nova.
 
-- Pela rede, as rotas `/api/*` só respondem com a chave. Pelo próprio PC (127.0.0.1), a leitura não pede chave.
+- Pela rede, as rotas `/api/*` só respondem com a chave ou, depois de criada a conta do dono, com o login. Pelo próprio PC (127.0.0.1), a leitura não pede chave enquanto não há contas nem domínio.
 - Terminais, canvas, blocos, ligações, formas e widgets pedem a chave **sempre**, até no 127.0.0.1, porque abrem processos.
 - A chave fica em `.chave`. Apague o arquivo para gerar outra.
 - `PAINEL_DIAS=7 npm run dev` muda o período lido (padrão: 30 dias).
 - `npm run conferir` lê tudo uma vez e imprime o resumo no terminal, sem subir a tela.
 - **Atualizar**: a cada 5 minutos o painel confere o GitHub. Quando há versão nova, aparece o botão *Atualizar* no topo: ele faz `git pull`, roda `npm install` se as dependências mudaram e reinicia o painel (os terminais reabrem sozinhos; a saída passa a ir para `painel.log`). Se você mudou à mão um arquivo que a versão nova também muda, o Git recusa e nada é mexido.
+
+## Login e domínio
+
+Quem entra na Colmeia usa os terminais do servidor, com tudo que eles alcançam. Adicione só gente de confiança.
+
+**Login.** Em **Configurações > Pessoas e login**, crie a conta do dono: nome, e-mail ou usuário, e o QR para o aplicativo autenticador (Google Authenticator, Authy, Microsoft Authenticator, 1Password). Não há senha. Para entrar, a pessoa digita o e-mail ou usuário e depois o código de 6 dígitos do celular.
+
+- O dono adiciona cada pessoa e manda para ela um link, que vale uma vez e por 48 horas. Ao ser removida, ela perde o acesso na hora.
+- Cada conta tem 8 códigos de recuperação, para quando o celular some. Guarde-os fora do celular.
+- Cinco códigos errados travam a conta por 15 minutos, e o tempo dobra a cada novo bloqueio. Um código usado não vale de novo.
+- Com contas, a chave só abre no próprio PC. Os agentes a usam para falar com a Colmeia.
+- As contas ficam num Postgres que só atende neste PC, com os dados em `.postgres/`. Ele liga junto com a Colmeia e continua ligado quando ela fecha. As contas não entram no Backup das Configurações.
+
+**Domínio.** Em **Configurações > Servidor e domínio**, escreva o domínio e siga os passos: o registro que precisa existir no DNS, os comandos do [Caddy](https://caddyserver.com) (que cuida do HTTPS) e a opção de fechar a porta da Colmeia para fora. **Conferir** diz o que já está certo. Pelo domínio, só se entra com login e por HTTPS.
+
+Por enquanto isso funciona em servidor Windows; Linux ainda não.
 
 ## MCP `painel`
 
@@ -161,6 +181,7 @@ Como no n8n: a cópia é um JSON que só a Colmeia lê, levado pela área de tra
 ## Estrutura
 
 - `servidor/leitor.mjs`: lê os arquivos das sessões e monta o resumo.
+- `servidor/porteiro.mjs`, `servidor/acesso.mjs`, `servidor/contas.mjs` e `servidor/banco.mjs`: quem entra (chave ou login), as contas e o Postgres delas. `servidor/dominio.mjs`: confere o DNS e o HTTPS.
 - `servidor/plugin.mjs`: rotas `/api/*` e SSE (`/api/eventos`) dentro do próprio Vite.
 - `servidor/terminais.mjs`: terminais (node-pty + xterm headless), WebSocket, blocos, ligações, formas, Git e passagem de contexto. Estado do canvas em `.canvas.json`.
 - `servidor/widgets.mjs`: widgets do canvas (deploy pelo GitHub Actions com a credencial do Git Credential Manager em memória, produção, botões e cronômetro).
