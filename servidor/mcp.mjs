@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ajustes, naLingua } from './ajustes.mjs'
+import { caixaDaImagem } from './medida.mjs'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
@@ -112,7 +113,7 @@ ferramenta('mostrar_video', naLingua('Mostra no canvas um vídeo (MP4 ou WebM) o
     const j = await r.json().catch(() => ({}))
     if (!r.ok) throw new Error(j.erro || `HTTP ${r.status}`)
     const video = tipo.startsWith('video/')
-    const f = await api('POST', '/api/formas', { tipo: video ? 'video' : 'imagem', url: j.url, texto: titulo || path.basename(arquivo), origem: ORIGEM, ...(video ? {} : { w: 360, h: 360 }) })
+    const f = await api('POST', '/api/formas', { tipo: video ? 'video' : 'imagem', url: j.url, texto: titulo || path.basename(arquivo), origem: ORIGEM, ...(video ? {} : caixaDaImagem(bytes)) })
     return `${video ? 'Vídeo' : 'Imagem'} ${f.id} no canvas, ligado ao seu chat: ${f.texto}`
   })
 

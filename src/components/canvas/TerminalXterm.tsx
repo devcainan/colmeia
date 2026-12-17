@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 import { t, tAgente } from '@/lib/idioma'
 
 /** Terminal de verdade: o que se digita vai para o processo no servidor; a tela chega pelo WebSocket. */
-export function TerminalXterm({ id, className }: { id: string; className?: string }) {
+export function TerminalXterm({ id, claude, className }: { id: string; claude?: boolean; className?: string }) {
   const ref = useRef<HTMLDivElement>(null)
   const [aviso, setAviso] = useState<string | null>(null)
   // fonte, tamanho e cores: Configurações > Aparência (temas em src/lib/aparencia.ts)
@@ -33,6 +33,21 @@ export function TerminalXterm({ id, className }: { id: string; className?: strin
       if (k === 'v') return false
       if (k === 'c' && (e.shiftKey || term.hasSelection())) return false
       return true
+    })
+
+    // Um programa rodado pelo Claude pode desligar o mouse do console ao sair, e o Claude não fica sabendo. Sem mouse, na
+    // tela alternativa, o xterm troca a roda por ↑/↓, que no Claude puxam as mensagens antigas: aqui vai a roda mesmo.
+    // Formato DEFAULT é a aba recarregada sem o formato do mouse: o xterm responderia num que a Colmeia não lê.
+    const mouse = (term as unknown as { _core: { coreMouseService: { activeEncoding: string } } })._core.coreMouseService
+    let roda = 0
+    term.attachCustomWheelEventHandler((e) => {
+      if (!claude || term.buffer.active.type !== 'alternate' || (term.modes.mouseTrackingMode !== 'none' && mouse.activeEncoding !== 'DEFAULT')) return true
+      e.preventDefault()
+      roda += e.deltaMode ? e.deltaY * 40 : e.deltaY // o touchpad manda muitos pedaços de poucos pixels
+      if (Math.abs(roda) < 40) return false
+      term.input(`\x1b[<${roda < 0 ? 64 : 65};${Math.ceil(term.cols / 2)};${Math.ceil(term.rows / 2)}M`, false)
+      roda = 0
+      return false
     })
 
     // Calibra o mouse com o zoom do canvas: o xterm mede o clique pelo retângulo da tela em pixels de tela,
@@ -156,7 +171,7 @@ export function TerminalXterm({ id, className }: { id: string; className?: strin
       term.dispose()
     }
     // as opções de agora entram ao criar; as mudanças depois chegam pelo efeito abaixo
-  }, [id])
+  }, [id, claude])
 
   // Aparência mudou com o terminal aberto: cores na hora; letra nova muda quantas colunas cabem, então esta aba refaz o tamanho
   useEffect(() => {

@@ -213,6 +213,11 @@ function novaTela(t, aviso) {
   if (aviso) t.tela.write(aviso)
 }
 
+const FORMATO_MOUSE = { SGR: '\x1b[?1006h', SGR_PIXELS: '\x1b[?1016h' }
+/** A tela de agora para uma aba que acabou de abrir. O addon devolve o modo do mouse, mas não o formato: sem ele o xterm
+ * responde num formato antigo, que a Colmeia não lê, e a roda parava de funcionar ao recarregar a página. */
+export const telaInteira = (t) => '\x1bc' + t.ser.serialize() + (FORMATO_MOUSE[t.tela._core.coreMouseService.activeEncoding] || '')
+
 function enviarAosClientes(t, d) {
   for (const c of t.clientes) if (c.readyState === 1) c.send(d)
 }
@@ -1067,7 +1072,7 @@ function conectar(t, ws) {
   t.clientes.add(ws)
   // primeiro o tamanho (para a tela chegar já na largura certa); "sozinho" = nenhuma outra aba olhando
   ws.send(TAMANHO(t, { sozinho: t.clientes.size === 1 }))
-  ws.send('\x1bc' + t.ser.serialize())
+  ws.send(telaInteira(t))
   ws.on('message', (raw) => {
     let m
     try { m = JSON.parse(String(raw)) } catch { return }

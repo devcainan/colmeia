@@ -5,7 +5,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import http from 'node:http'
 import net from 'node:net'
-import { extrasDoAgente, LIBERADAS, EQUIPE, pedidoColado, promptDoLider, pastaOuReserva, lerSessoesPutty, criar, comandoPutty, ligarWebSocket } from './terminais.mjs'
+import headless from '@xterm/headless'
+import serialize from '@xterm/addon-serialize'
+import { extrasDoAgente, LIBERADAS, EQUIPE, pedidoColado, promptDoLider, pastaOuReserva, lerSessoesPutty, criar, comandoPutty, ligarWebSocket, telaInteira } from './terminais.mjs'
 
 test('pedidoColado manda ler o arquivo e avisa a pasta trocada e as checklists', () => {
   const p = pedidoColado({ arquivo: 'C:/h/x.md', pastaOriginal: 'D:/nao/existe', pastaUsada: 'C:/Users/TI', checklists: [{ id: 'b1', titulo: 'Deploy' }], lingua: 'pt' })
@@ -157,6 +159,20 @@ test('programa: caminho das Configurações (achado ou não) ou o primeiro que a
       assert.equal(p.achou, true)
     } finally { process.env.PATH = antes }
   } finally { fs.rmSync(pasta, { recursive: true, force: true }) }
+})
+
+test('a aba que abre depois recebe o modo e o formato do mouse: sem o formato a roda não chega ao programa', async () => {
+  const nova = () => new headless.Terminal({ cols: 80, rows: 24, allowProposedApi: true })
+  const escrever = (t, d) => new Promise((ok) => t.write(d, ok))
+  for (const [modos, formato] of [['\x1b[?1003h\x1b[?1006h', 'SGR'], ['\x1b[?1003h\x1b[?1016h', 'SGR_PIXELS'], ['', 'DEFAULT']]) {
+    const t = { tela: nova(), ser: new serialize.SerializeAddon() }
+    t.tela.loadAddon(t.ser)
+    await escrever(t.tela, '\x1b[?1049h' + modos)
+    const aba = nova()
+    await escrever(aba, telaInteira(t))
+    assert.equal(aba._core.coreMouseService.activeEncoding, formato)
+    assert.equal(aba.modes.mouseTrackingMode, modos ? 'any' : 'none')
+  }
 })
 
 test('pedido de WebSocket com endereço que não é endereço cai sozinho, sem derrubar a Colmeia', async () => {

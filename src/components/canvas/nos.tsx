@@ -213,7 +213,7 @@ export const NoTerminal = memo(function NoTerminal({ id, data, selected }: NodeP
         </span>
       </header>
       {term.tipo === 'git' && <PainelGit t={term} g={git} />}
-      <TerminalXterm id={term.id} className="nodrag nowheel nopan min-h-0 flex-1 bg-[#0c0c10] px-1.5 pt-1" />
+      <TerminalXterm id={term.id} claude={term.tipo === 'claude'} className="nodrag nowheel nopan min-h-0 flex-1 bg-[#0c0c10] px-1.5 pt-1" />
       {/* Claude e Codex: só o chat do próprio terminal; o campo extra fica para PowerShell e Git */}
       {(term.tipo === 'shell' || term.tipo === 'git' || term.tipo === 'putty') && <ComandoRapido t={term} />}
       {lista.length > 0 && (
@@ -611,7 +611,7 @@ export const NoImagem = memo(function NoImagem({ id, data, selected }: NodeProps
   return (
     <div className={cn('group h-full w-full', selected && 'outline outline-2 outline-selecao')}>
       <Redimensionar id={id} visivel={selected} minW={30} minH={30} proporcao />
-      {f.url && <img src={api(f.url)} alt={f.texto} draggable={false} className="h-full w-full select-none object-fill" />}
+      {f.url && <img src={api(f.url)} alt={f.texto} draggable={false} className="h-full w-full select-none object-contain" />}
       {/* ligada a um terminal, o agente vê a imagem pelo MCP (ver_imagens); os pontos só aparecem ao passar o mouse */}
       <Lados cor="var(--ev-plano)" className={cn(!selected && 'opacity-0 group-hover:opacity-100')} />
     </div>

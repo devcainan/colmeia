@@ -5,7 +5,7 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import {
-  AlignCenter, AlignLeft, AlignRight, Bold, ClipboardCopy, Italic, Minus, CircleStop, Crown, Eye, EyeOff, Frame as IconeFrame, GitBranch, ImagePlus, Info, LayoutDashboard, LayoutGrid, ListChecks, Maximize, Maximize2, MousePointer2, Pencil,
+  AlignCenter, AlignLeft, AlignRight, Bold, ClipboardCopy, Download, ExternalLink, Italic, Minus, CircleStop, Crown, Eye, EyeOff, Frame as IconeFrame, GitBranch, ImagePlus, Info, LayoutDashboard, LayoutGrid, ListChecks, Maximize, Maximize2, MousePointer2, Pencil,
   KeyRound, Link2, LocateFixed, Play, Plus, RefreshCw, RotateCcw, Send, Server, Square, StickyNote, Terminal as IconeTerminal, Trash2, Type, Unlink, type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -120,6 +120,12 @@ const medidaDaImagem = (arq: Blob) => createImageBitmap(arq).then((b) => { const
 const SUB_RECENTE = 15 * 60 * 1000
 const SUB_FIM = 30 * 1000
 
+const baixar = (url: string, titulo: string) => {
+  const a = document.createElement('a')
+  a.href = api(url)
+  a.download = `${titulo.replace(/\.(png|jpe?g|webp|gif)$/i, '') || 'imagem'}${/\.\w+$/.exec(url)?.[0] ?? ''}`
+  a.click()
+}
 const salvar = (posicoes: Record<string, Posicao>) => { void enviar('PUT', '/api/canvas', { posicoes }).catch(() => {}) }
 
 /** Grupo da versão pelo começo do título: "A2: Antes e agora" -> "A", "Versão 3" -> "Versão". Sem número, não tem grupo. */
@@ -1251,6 +1257,10 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar, ajust
           ...tamanhosTexto().map(([r, tm]) => ({ rotulo: `${r}${(f.tamanho || 18) === tm ? ' ✓' : ''}`, Icone: Type, acao: () => mudar({ tamanho: tm }) }) as ItemMenu),
         ] : []),
         ...(f.tipo === 'desenho' ? [1, 3, 6, 12].map((e) => ({ rotulo: `${t('Traço {n}', { n: e })}${(f.espessura || 3) === e ? ' ✓' : ''}`, Icone: Pencil, acao: () => mudar({ espessura: e }) }) as ItemMenu) : []),
+        ...(f.tipo === 'imagem' && f.url ? [
+          { rotulo: t('Abrir em outra aba'), Icone: ExternalLink, acao: () => void window.open(api(f.url!), '_blank', 'noreferrer') } as ItemMenu,
+          { rotulo: t('Baixar'), Icone: Download, acao: () => baixar(f.url!, f.texto) } as ItemMenu,
+        ] : []),
         ...(f.tipo !== 'imagem' && f.tipo !== 'video' && f.tipo !== 'pagina' && f.tipo !== 'frame' ? [{ rotulo: t('Usar a cor escolhida na barra'), Icone: Square, cor, acao: () => mudar({ cor }) } as ItemMenu] : []),
         { rotulo: t('Apagar'), Icone: Trash2, perigo: true, acao: () => void enviar('DELETE', `/api/formas/${f.id}`).then(() => registrar(passoFormaApagada(f, { x: n.position.x, y: n.position.y, w: n.width as number, h: n.height as number }))).catch(() => {}) },
         'separador',
@@ -1827,7 +1837,7 @@ function Quadro({ canvas, sessoes, visiveis, tema, aoAbrir, foco, aoFocar, ajust
               </>}
             </SheetTitle>
           </SheetHeader>
-          {tAmpliado && <TerminalXterm key={tAmpliado.id} id={tAmpliado.id} className="min-h-0 flex-1 bg-[#0c0c10] p-2" />}
+          {tAmpliado && <TerminalXterm key={tAmpliado.id} id={tAmpliado.id} claude={tAmpliado.tipo === 'claude'} className="min-h-0 flex-1 bg-[#0c0c10] p-2" />}
         </SheetContent>
       </Sheet>
     </Acoes.Provider>
